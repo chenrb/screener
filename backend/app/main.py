@@ -1,11 +1,15 @@
 """
 backend/app/main.py - FastAPI 应用入口
 """
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.api.v1.router import api_router
+from app.utils.logging import logger
 
 app = FastAPI(
     title="A股RPS选股工具 API",
@@ -26,6 +30,12 @@ app.add_middleware(
 app.include_router(api_router, prefix="/api/v1")
 
 
+@app.on_event("startup")
+async def startup_event():
+    logger.info(f"服务启动: {settings.server_host}:{settings.server_port}")
+    logger.info(f"数据库: {settings.DATABASE_PATH}")
+
+
 @app.get("/")
 async def root():
     """根路径"""
@@ -38,6 +48,19 @@ async def health_check():
     return {"status": "healthy"}
 
 
+# 挂载静态文件（生产环境）
+static_dir = Path(__file__).parent.parent / "static"
+if static_dir.exists() and static_dir.is_dir():
+    if (static_dir / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
+        logger.info(f"静态文件已挂载: {static_dir}")
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(
+        app,
+        host=settings.server_host,
+        port=settings.server_port,
+        log_level="info"
+    )
