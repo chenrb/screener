@@ -23,3 +23,6 @@ tqdm==4.67.3
 
 # WebSocket
 websockets==15.0.1
+
+# Configuration
+pyyaml==6.0.2

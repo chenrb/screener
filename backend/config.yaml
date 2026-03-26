@@ -1,0 +1,43 @@
+# 服务器配置
+server:
+  host: "0.0.0.0"
+  port: 8000
+  debug: false
+
+# 数据库配置
+database:
+  path: "stock_data.db"
+
+# CORS 配置
+cors:
+  origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+
+# Baostock 配置
+baostock:
+  start_date_default: "20200101"
+  max_workers: 5
+  retry_count: 3
+
+# RPS 配置
+rps:
+  periods: [10, 20, 50, 120, 250]
+  thresholds:
+    rps250: 90
+    rps120: 90
+    rps50: 50
+    rps20: 20
+    rps10: 10
+
+# 同步配置
+sync:
+  stock_list_cache_days: 7
+
+# 日志配置
+logging:
+  level: "INFO"
+  dir: "logs"
+  file: "screener.log"
+  max_bytes: 10485760
+  backup_count: 5
