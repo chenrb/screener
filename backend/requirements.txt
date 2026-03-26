@@ -1,0 +1,25 @@
+# FastAPI and dependencies
+fastapi==0.115.0
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# Data validation
+pydantic==2.10.0
+pydantic-settings==2.8.0
+
+# Database
+aiosqlite==0.21.0
+
+# HTTP client
+httpx==0.28.0
+
+# Data processing (from original requirements)
+baostock==0.8.9
+pandas==3.0.1
+numpy==2.4.3
+lxml==6.0.2
+beautifulsoup4==4.14.3
+tqdm==4.67.3
+
+# WebSocket
+websockets==15.0.1
