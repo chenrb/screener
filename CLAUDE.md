@@ -9,67 +9,82 @@ A股RPS（相对强度）选股工具，基于CANSLIM投资策略筛选强势股
 ## Architecture
 
 ```
-rps/
-├── main.py              # 入口文件
-├── config.py            # 配置参数
-├── db/
-│   ├── __init__.py
-│   └── cache.py         # SQLite缓存层
-├── fetcher/
-│   ├── __init__.py
-│   └── baostock.py      # Baostock数据获取
-├── strategy/
-│   ├── __init__.py
-│   └── rps.py           # RPS策略计算
-└── stock_data.db        # SQLite数据库
-```
-
-**数据流**:
-```
-Baostock API → fetcher/baostock.py → db/cache.py → strategy/rps.py → main.py
+screener/
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI 入口 + 静态文件服务
+│   │   ├── config.py            # 配置加载（YAML）
+│   │   ├── api/v1/              # API 路由
+│   │   ├── core/                # 核心业务逻辑
+│   │   ├── models/              # Pydantic 模型
+│   │   ├── tasks/               # 异步任务
+│   │   └── utils/               # 工具函数
+│   ├── config.yaml              # 统一配置文件
+│   ├── static/                  # 前端打包输出
+│   └── logs/                    # 日志目录
+│
+├── frontend/
+│   └── src/                     # React 前端
+│
+├── docs/
+│   └── plans/                   # 设计文档
+│
+├── start-dev.sh                 # 开发环境启动
+└── start-prod.sh                # 生产环境启动
 ```
 
 ## Commands
 
 ```bash
-# 激活虚拟环境
-source venv/bin/activate
+# 开发环境（前后端分离）
+./start-dev.sh
 
-# 运行主程序
-python main.py
+# 生产环境（后端服务静态文件）
+./start-prod.sh --build
 
-# 语法检查
-python -m py_compile main.py config.py db/cache.py fetcher/baostock.py strategy/rps.py
+# 手动启动后端
+cd backend && source venv/bin/activate
+uvicorn app.main:app --reload --port 8000
 
-# 查看数据库
-sqlite3 stock_data.db ".schema"
-sqlite3 stock_data.db "SELECT COUNT(*) FROM daily_quotes;"
+# 手动启动前端
+cd frontend && npm run dev
+
+# 构建前端
+cd frontend && npm run build
 ```
+
+## Configuration
+
+配置文件：`backend/config.yaml`
+
+关键配置：
+- `server.port`: 服务端口
+- `database.path`: 数据库路径
+- `rps.thresholds`: RPS 筛选阈值
+- `logging.level`: 日志级别
 
 ## Modules
 
 | 模块 | 职责 |
 |------|------|
-| `config.py` | 配置参数（数据库路径、并发数、RPS阈值等） |
-| `db/cache.py` | 数据库操作（表结构、CRUD、同步状态） |
-| `fetcher/baostock.py` | 数据获取（登录、股票列表、日线数据、增量更新） |
-| `strategy/rps.py` | 策略计算（RPS计算、强势股筛选） |
-| `main.py` | 入口文件（流程编排） |
+| `backend/app/config.py` | YAML 配置加载 |
+| `backend/app/main.py` | FastAPI 应用 + 静态文件服务 |
+| `backend/app/api/v1/` | REST API 路由 |
+| `backend/app/core/database.py` | SQLite 数据库操作 |
+| `backend/app/core/baostock.py` | 数据获取 |
+| `backend/app/core/rps.py` | RPS 策略计算 |
+| `backend/app/tasks/sync_manager.py` | 异步任务管理 |
 
 ## Database Schema
 
 ### daily_quotes（日线行情表）
 - `code` / `trade_date` - 股票代码 / 交易日期
 - `open` / `high` / `low` / `close` - 开高低收
-- `preclose` / `volume` / `amount` - 前收 / 成交量 / 成交额
-- `turn` / `pct_chg` - 换手率 / 涨跌幅
-- `pe_ttm` / `pb_mrq` - 市盈率 / 市净率
+- `volume` / `amount` - 成交量 / 成交额
+- `pct_chg` / `turn` - 涨跌幅 / 换手率
 
 ### stock_list（股票列表）
 - `code` / `name` / `industry` - 代码 / 名称 / 行业
-
-### stock_sync_status（同步状态）
-- `code` / `last_sync_date` - 代码 / 最后同步日期
 
 ## Baostock API
 
