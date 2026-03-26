@@ -1,51 +1,123 @@
 """
-backend/app/config.py - FastAPI 配置
-使用 pydantic-settings 管理配置
+backend/app/config.py - 统一配置管理
+从 YAML 文件加载配置,支持环境变量覆盖
 """
 from pydantic_settings import BaseSettings
-from typing import List
+from typing import List, Optional
+import yaml
+from pathlib import Path
 import os
 
 
 class Settings(BaseSettings):
     """应用配置"""
 
-    # 数据库配置
-    DATABASE_PATH: str = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-        'stock_data.db'
-    )
+    # 服务器
+    server_host: str = "0.0.0.0"
+    server_port: int = 8000
+    debug: bool = False
 
-    # CORS 配置
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # 数据库
+    database_path: str = "stock_data.db"
 
-    @property
-    def cors_origins_list(self) -> List[str]:
-        """解析 CORS 源列表"""
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(',')]
+    # CORS
+    cors_origins: List[str] = ["http://localhost:5173"]
 
-    # 数据获取配置
-    START_DATE_DEFAULT: str = '20200101'
-    MAX_WORKERS: int = 5
-    RETRY_COUNT: int = 3
+    # Baostock
+    start_date_default: str = "20200101"
+    max_workers: int = 5
+    retry_count: int = 3
 
-    # RPS 计算周期
-    RPS_PERIODS: List[int] = [10, 20, 50, 120, 250]
+    # RPS
+    rps_periods: List[int] = [10, 20, 50, 120, 250]
+    rps_threshold_250: float = 90.0
+    rps_threshold_120: float = 90.0
+    rps_threshold_50: float = 50.0
+    rps_threshold_20: float = 20.0
+    rps_threshold_10: float = 10.0
 
-    # 筛选阈值
-    RPS_THRESHOLD_250: float = 90.0
-    RPS_THRESHOLD_120: float = 90.0
-    RPS_THRESHOLD_50: float = 50.0
-    RPS_THRESHOLD_20: float = 20.0
-    RPS_THRESHOLD_10: float = 10.0
+    # 同步
+    stock_list_cache_days: int = 7
 
-    # 缓存配置
+    # 日志
+    log_level: str = "INFO"
+    log_dir: str = "logs"
+    log_file: str = "screener.log"
+    log_max_bytes: int = 10485760
+    log_backup_count: int = 5
+
+    # 兼容旧代码
     STOCK_LIST_CACHE_DAYS: int = 7
 
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
 
+    @classmethod
+    def from_yaml(cls, config_path: Optional[str] = None) -> "Settings":
+        """从 YAML 文件加载配置"""
+        if config_path is None:
+            config_path = os.environ.get(
+                "CONFIG_PATH",
+                str(Path(__file__).parent.parent / "config.yaml")
+            )
+
+        config_file = Path(config_path)
+        if not config_file.exists():
+            print(f"配置文件不存在: {config_path},使用默认配置")
+            return cls()
+
+        with open(config_file, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+
+        # 映射 YAML 到 Settings
+        server = data.get("server", {})
+        database = data.get("database", {})
+        cors = data.get("cors", {})
+        baostock = data.get("baostock", {})
+        rps = data.get("rps", {})
+        sync = data.get("sync", {})
+        logging_conf = data.get("logging", {})
+
+        thresholds = rps.get("thresholds", {})
+
+        return cls(
+            server_host=server.get("host", "0.0.0.0"),
+            server_port=server.get("port", 8000),
+            debug=server.get("debug", False),
+            database_path=database.get("path", "stock_data.db"),
+            cors_origins=cors.get("origins", ["http://localhost:5173"]),
+            start_date_default=baostock.get("start_date_default", "20200101"),
+            max_workers=baostock.get("max_workers", 5),
+            retry_count=baostock.get("retry_count", 3),
+            rps_periods=rps.get("periods", [10, 20, 50, 120, 250]),
+            rps_threshold_250=thresholds.get("rps250", 90.0),
+            rps_threshold_120=thresholds.get("rps120", 90.0),
+            rps_threshold_50=thresholds.get("rps50", 50.0),
+            rps_threshold_20=thresholds.get("rps20", 20.0),
+            rps_threshold_10=thresholds.get("rps10", 10.0),
+            stock_list_cache_days=sync.get("stock_list_cache_days", 7),
+            STOCK_LIST_CACHE_DAYS=sync.get("stock_list_cache_days", 7),
+            log_level=logging_conf.get("level", "INFO"),
+            log_dir=logging_conf.get("dir", "logs"),
+            log_file=logging_conf.get("file", "screener.log"),
+            log_max_bytes=logging_conf.get("max_bytes", 10485760),
+            log_backup_count=logging_conf.get("backup_count", 5),
+        )
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        """解析 CORS 源列表"""
+        return self.cors_origins
+
+    @property
+    def DATABASE_PATH(self) -> str:
+        """数据库路径（兼容旧代码）"""
+        db_path = Path(self.database_path)
+        if db_path.is_absolute():
+            return str(db_path)
+        return str(Path(__file__).parent.parent / self.database_path)
+
 
 # 全局配置实例
-settings = Settings()
+settings = Settings.from_yaml()
