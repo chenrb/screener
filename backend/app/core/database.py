@@ -153,6 +153,59 @@ class Database:
         conn.commit()
         conn.close()
 
+    def save_daily_data_with_status(self, df: pd.DataFrame, codes: List[str], sync_date: str):
+        """事务保护：保存日线数据 + 更新同步状态（原子性）"""
+        if df.empty:
+            return
+
+        conn = self._get_connection()
+        try:
+            cursor = conn.cursor()
+
+            # 保存日线数据
+            records = [(
+                row['code'],
+                row['trade_date'],
+                row.get('open'),
+                row.get('high'),
+                row.get('low'),
+                row.get('close'),
+                row.get('preclose'),
+                row.get('volume'),
+                row.get('amount'),
+                row.get('adjustflag'),
+                row.get('turn'),
+                row.get('tradestatus'),
+                row.get('pct_chg'),
+                row.get('pe_ttm'),
+                row.get('pb_mrq'),
+                row.get('ps_ttm'),
+                row.get('pcf_ncf_ttm'),
+                row.get('is_st')
+            ) for _, row in df.iterrows()]
+
+            cursor.executemany('''
+                INSERT OR REPLACE INTO daily_quotes
+                (code, trade_date, open, high, low, close, preclose, volume, amount,
+                 adjustflag, turn, tradestatus, pct_chg, pe_ttm, pb_mrq, ps_ttm, pcf_ncf_ttm, is_st)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''', records)
+
+            # 更新同步状态
+            now = datetime.now().strftime('%Y%m%d')
+            status_records = [(code, sync_date, now) for code in codes]
+            cursor.executemany('''
+                INSERT OR REPLACE INTO stock_sync_status (code, last_sync_date, updated_at)
+                VALUES (?, ?, ?)
+            ''', status_records)
+
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            raise e
+        finally:
+            conn.close()
+
     def load_price_data(self, codes: List[str], start_date: str, end_date: str) -> pd.DataFrame:
         """查询价格数据，返回透视表格式（index=日期, columns=股票代码）"""
         conn = self._get_connection()
@@ -263,7 +316,7 @@ class Database:
         return codes
 
     def insert_new_stocks(self, df: pd.DataFrame) -> int:
-        """增量插入新股票（不覆盖已有）"""
+        """增量插入新股票（不覆盖已有）- 使用executemany优化"""
         if df.empty:
             return 0
 
@@ -271,26 +324,23 @@ class Database:
         cursor = conn.cursor()
         now = datetime.now().strftime('%Y%m%d')
 
-        inserted = 0
-        for _, row in df.iterrows():
-            try:
-                cursor.execute('''
-                    INSERT OR IGNORE INTO stock_list
-                    (code, name, list_date, industry, industry_classification, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                ''', (
-                    row['code'],
-                    row.get('name'),
-                    row.get('list_date'),
-                    row.get('industry'),
-                    row.get('industry_classification'),
-                    now
-                ))
-                if cursor.rowcount > 0:
-                    inserted += 1
-            except:
-                pass
+        # 使用 df.values.tolist() 替代 iterrows() 提高性能
+        required_cols = ['code', 'name', 'list_date', 'industry', 'industry_classification']
+        df_clean = df.reindex(columns=required_cols, fill_value='')
 
+        records = [
+            (row[0], row[1], row[2], row[3], row[4], now)
+            for row in df_clean.values.tolist()
+        ]
+
+        # executemany + INSERT OR IGNORE 自动处理重复
+        cursor.executemany('''
+            INSERT OR IGNORE INTO stock_list
+            (code, name, list_date, industry, industry_classification, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+        ''', records)
+
+        inserted = cursor.rowcount
         conn.commit()
         conn.close()
         return inserted

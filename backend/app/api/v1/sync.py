@@ -1,11 +1,11 @@
 """
 backend/app/api/v1/sync.py - 同步任务API
 """
-from fastapi import APIRouter, BackgroundTasks, Query
+from fastapi import APIRouter, BackgroundTasks, Query, WebSocket, WebSocketDisconnect
 from datetime import datetime
 
 from app.core.database import get_db
-from app.core.baostock import login, logout, sync_stock_list, incremental_update, sync_sector_data
+from app.tasks.sync_manager import sync_manager
 from app.models.sync import SyncTaskRequest, TaskResponse, TaskStatus, SyncStatusResponse
 
 router = APIRouter()
@@ -17,18 +17,8 @@ async def trigger_sync_stock_list(
     force: bool = Query(False)
 ):
     """触发股票列表同步"""
-    task_id = f"stock_list_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-
-    def run_sync():
-        try:
-            login()
-            sync_stock_list(force=force)
-            logout()
-        except Exception as e:
-            print(f"同步失败: {e}")
-
-    background_tasks.add_task(run_sync)
-
+    task_id = sync_manager.create_task("stock_list", force=force)
+    background_tasks.add_task(sync_manager.run_sync_stock_list, task_id, force)
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
 
 
@@ -38,40 +28,29 @@ async def trigger_sync_daily_quotes(
     request: SyncTaskRequest
 ):
     """触发日线数据同步"""
-    task_id = f"daily_quotes_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-
-    def run_sync():
-        try:
-            login()
-            incremental_update(
-                end_date=request.end_date,
-                force_full=request.force,
-                max_workers=request.max_workers or 5
-            )
-            logout()
-        except Exception as e:
-            print(f"同步失败: {e}")
-
-    background_tasks.add_task(run_sync)
-
+    task_id = sync_manager.create_task(
+        "daily_quotes",
+        start_date=request.start_date,
+        end_date=request.end_date,
+        force=request.force,
+        max_workers=request.max_workers or 5
+    )
+    background_tasks.add_task(
+        sync_manager.run_sync_daily_quotes,
+        task_id,
+        request.start_date,
+        request.end_date,
+        request.force,
+        request.max_workers or 5
+    )
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
 
 
 @router.post("/sectors", response_model=TaskResponse)
 async def trigger_sync_sectors(background_tasks: BackgroundTasks):
     """触发板块数据同步"""
-    task_id = f"sectors_{datetime.now().strftime('%Y%m%d%H%M%S')}"
-
-    def run_sync():
-        try:
-            login()
-            sync_sector_data()
-            logout()
-        except Exception as e:
-            print(f"同步失败: {e}")
-
-    background_tasks.add_task(run_sync)
-
+    task_id = sync_manager.create_task("sectors")
+    background_tasks.add_task(sync_manager.run_sync_sectors, task_id)
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
 
 
@@ -91,19 +70,65 @@ async def get_sync_status():
 
 @router.get("/status/{task_id}")
 async def get_task_status(task_id: str):
-    """获取任务详情（简化版，实际需要任务管理器）"""
+    """获取任务详情"""
+    task = sync_manager.get_task(task_id)
+    if task is None:
+        return {"task_id": task_id, "status": "not_found", "message": "任务不存在"}
+
     return {
-        "task_id": task_id,
-        "status": "completed",
-        "message": "任务已完成（简化响应）"
+        "task_id": task.task_id,
+        "task_type": task.task_type,
+        "status": task.status.value,
+        "progress": task.progress,
+        "message": task.message,
+        "error": task.error,
+        "created_at": task.created_at.isoformat() if task.created_at else None,
+        "completed_at": task.completed_at.isoformat() if task.completed_at else None
     }
 
 
 @router.get("/history")
 async def get_sync_history():
     """获取同步历史"""
-    # TODO: 实现同步历史记录
+    tasks = sync_manager.get_all_tasks()
     return {
-        "history": [],
-        "message": "功能开发中"
+        "history": [
+            {
+                "task_id": t.task_id,
+                "task_type": t.task_type,
+                "status": t.status.value,
+                "progress": t.progress,
+                "message": t.message,
+                "created_at": t.created_at.isoformat() if t.created_at else None
+            }
+            for t in tasks
+        ],
+        "total": len(tasks)
     }
+
+
+@router.post("/cancel/{task_id}")
+async def cancel_task(task_id: str):
+    """取消任务"""
+    success = sync_manager.cancel_task(task_id)
+    if success:
+        return {"task_id": task_id, "message": "取消请求已发送"}
+    return {"task_id": task_id, "message": "任务不存在"}
+
+
+# WebSocket 端点在 router.py 中单独定义
+# 这里提供 WebSocket 处理函数
+async def websocket_progress(websocket: WebSocket):
+    """WebSocket 进度推送"""
+    await sync_manager.connect(websocket)
+    try:
+        while True:
+            data = await websocket.receive_json()
+            if data.get("action") == "cancel":
+                task_id = data.get("task_id")
+                if task_id:
+                    sync_manager.cancel_task(task_id)
+            elif data.get("action") == "ping":
+                await websocket.send_json({"action": "pong"})
+    except WebSocketDisconnect:
+        sync_manager.disconnect(websocket)
