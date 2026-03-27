@@ -33,7 +33,7 @@ app.include_router(api_router, prefix="/api/v1")
 @app.on_event("startup")
 async def startup_event():
     logger.info(f"服务启动: {settings.server_host}:{settings.server_port}")
-    logger.info(f"数据库: {settings.DATABASE_PATH}")
+    logger.info(f"数据库: {settings.database_url}")
 
 
 @app.get("/")
