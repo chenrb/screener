@@ -1,5 +1,5 @@
 # Core business logic package
-from app.core.database import Database, get_db
+from app.core.database import get_db_session
 from app.core.baostock import (
     login, logout,
     get_trade_calendar,
