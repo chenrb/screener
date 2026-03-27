@@ -7,7 +7,9 @@ import pandas as pd
 import time
 from datetime import datetime, timedelta, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import List, Callable, Optional
+from typing import List, Callable, Optional, Awaitable
+import asyncio
+import inspect
 
 from sqlalchemy import select, delete, func
 from sqlalchemy.dialects.mysql import insert as mysql_insert
@@ -16,6 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.models import StockList, DailyQuote, StockSyncStatus, SectorList, StockSector
 from app.core.database import engine
+
+
+async def _call_callback(callback, *args):
+    """调用回调函数，支持同步和异步回调"""
+    if callback is None:
+        return
+    if inspect.iscoroutinefunction(callback):
+        await callback(*args)
+    else:
+        callback(*args)
 
 
 # ==================== 登录管理 ====================
@@ -522,7 +534,7 @@ async def sync_sector_data(
     print('开始同步板块数据...')
 
     if progress_callback:
-        progress_callback(0, 4, "正在获取行业分类...")
+        await _call_callback(progress_callback, 0, 4, "正在获取行业分类...")
 
     # 1. 同步行业分类
     print('正在获取行业分类...')
@@ -580,7 +592,7 @@ async def sync_sector_data(
     print(f'股票-行业关系: {len(stock_industry)} 条')
 
     if progress_callback:
-        progress_callback(1, 4, "正在获取沪深300成分...")
+        await _call_callback(progress_callback, 1, 4, "正在获取沪深300成分...")
 
     # 2. 同步沪深300成分
     print('正在获取沪深300成分...')
@@ -607,7 +619,7 @@ async def sync_sector_data(
     print(f'沪深300: {len(hs300_stocks)} 只')
 
     if progress_callback:
-        progress_callback(2, 4, "正在获取上证50成分...")
+        await _call_callback(progress_callback, 2, 4, "正在获取上证50成分...")
 
     # 3. 同步上证50成分
     print('正在获取上证50成分...')
@@ -634,7 +646,7 @@ async def sync_sector_data(
     print(f'上证50: {len(sz50_stocks)} 只')
 
     if progress_callback:
-        progress_callback(3, 4, "正在获取中证500成分...")
+        await _call_callback(progress_callback, 3, 4, "正在获取中证500成分...")
 
     # 4. 同步中证500成分
     print('正在获取中证500成分...')
@@ -661,7 +673,7 @@ async def sync_sector_data(
     print(f'中证500: {len(zz500_stocks)} 只')
 
     if progress_callback:
-        progress_callback(4, 4, "板块数据同步完成")
+        await _call_callback(progress_callback, 4, 4, "板块数据同步完成")
 
     print('板块数据同步完成')
     return {
