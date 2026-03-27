@@ -206,7 +206,7 @@ class SyncTaskManager:
                 lambda: incremental_update(
                     end_date=end_date,
                     force_full=force,
-                    start_date_default=start_date or settings.START_DATE_DEFAULT,
+                    start_date_default=start_date or settings.start_date_default,
                     max_workers=max_workers
                 )
             )

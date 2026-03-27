@@ -5,12 +5,17 @@ backend/app/core/baostock.py - Baostock 数据获取模块
 import baostock as bs
 import pandas as pd
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Callable, Optional
 
+from sqlalchemy import select, delete, func
+from sqlalchemy.dialects.mysql import insert as mysql_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.config import settings
-from app.core.database import get_db
+from app.core.models import StockList, DailyQuote, StockSyncStatus, SectorList, StockSector
+from app.core.database import engine
 
 
 # ==================== 登录管理 ====================
@@ -58,20 +63,27 @@ def get_trade_calendar(start_date: str, end_date: str) -> list:
 
 # ==================== 股票列表 ====================
 
-def sync_stock_list(force: bool = False, progress_callback: Callable = None) -> pd.DataFrame:
+async def sync_stock_list(
+    session: AsyncSession,
+    force: bool = False,
+    progress_callback: Callable = None
+) -> pd.DataFrame:
     """
     增量同步股票列表（含行业分类）
 
     参数:
+        session: AsyncSession 数据库会话
         force: 是否强制全量更新
         progress_callback: 进度回调函数
 
     返回:
         股票列表 DataFrame
     """
-    db = get_db()
-
-    existing_codes = db.get_existing_stock_codes() if not force else set()
+    if force:
+        existing_codes = set()
+    else:
+        result = await session.execute(select(StockList.code))
+        existing_codes = {row[0] for row in result.all()}
 
     print('正在获取股票列表...')
 
@@ -86,13 +98,21 @@ def sync_stock_list(force: bool = False, progress_callback: Callable = None) -> 
                 stock_data.append({
                     'code': code,
                     'name': row[2] if len(row) > 2 else '',
-                    'list_date': ''
                 })
 
     if not stock_data:
         print(f'股票列表已是最新，共 {len(existing_codes)} 只')
-        result = db.get_stock_list()
-        return result if result is not None and not result.empty else pd.DataFrame()
+        result = await session.execute(select(StockList))
+        rows = result.scalars().all()
+        if rows:
+            df = pd.DataFrame([{
+                'code': r.code,
+                'name': r.name,
+                'industry': r.industry,
+                'industry_classification': r.industry_classification,
+            } for r in rows])
+            return df
+        return pd.DataFrame()
 
     print(f'发现 {len(stock_data)} 只新股票，正在获取行业分类...')
 
@@ -105,21 +125,40 @@ def sync_stock_list(force: bool = False, progress_callback: Callable = None) -> 
             'industry_classification': row[3] if len(row) > 3 else ''
         }
 
+    records = []
     for stock in stock_data:
         code = stock['code']
-        if code in industry_map:
-            stock['industry'] = industry_map[code]['industry']
-            stock['industry_classification'] = industry_map[code]['industry_classification']
-        else:
-            stock['industry'] = ''
-            stock['industry_classification'] = ''
+        industry_info = industry_map.get(code, {})
+        records.append({
+            'code': code,
+            'name': stock['name'],
+            'industry': industry_info.get('industry', ''),
+            'industry_classification': industry_info.get('industry_classification', ''),
+            'updated_at': datetime.now(),
+        })
 
-    df = pd.DataFrame(stock_data)
-    inserted = db.insert_new_stocks(df)
+    # INSERT OR IGNORE: no-op on duplicate key
+    stmt = mysql_insert(StockList).values(records)
+    stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
+    await session.execute(stmt)
+    await session.flush()
+
+    inserted = len(records)
     print(f'新增 {inserted} 只股票，共 {len(existing_codes) + inserted} 只')
 
-    result = db.get_stock_list()
-    return result if result is not None and not result.empty else df
+    result = await session.execute(select(StockList))
+    rows = result.scalars().all()
+    if rows:
+        df = pd.DataFrame([{
+            'code': r.code,
+            'name': r.name,
+            'industry': r.industry,
+            'industry_classification': r.industry_classification,
+        } for r in rows])
+        return df
+
+    # Fallback: return the newly fetched data as DataFrame
+    return pd.DataFrame(records)
 
 
 # ==================== 日线数据获取 ====================
@@ -143,7 +182,7 @@ def fetch_stock_history(
         DataFrame，包含完整日线数据
     """
     if retry is None:
-        retry = settings.RETRY_COUNT
+        retry = settings.retry_count
 
     start_fmt = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:]}"
     end_fmt = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:]}"
@@ -219,7 +258,7 @@ def fetch_stocks_batch(
         合并后的 DataFrame
     """
     if max_workers is None:
-        max_workers = settings.MAX_WORKERS
+        max_workers = settings.max_workers
 
     all_data = []
     completed = 0
@@ -251,7 +290,8 @@ def fetch_stocks_batch(
 
 # ==================== 增量更新 ====================
 
-def incremental_update(
+async def incremental_update(
+    session: AsyncSession,
     end_date: str = None,
     force_full: bool = False,
     start_date_default: str = None,
@@ -262,6 +302,7 @@ def incremental_update(
     增量更新数据（按股票维度）
 
     参数:
+        session: AsyncSession 数据库会话
         end_date: 结束日期，默认为今天
         force_full: 是否强制全量更新
         start_date_default: 全量更新的起始日期
@@ -272,16 +313,14 @@ def incremental_update(
         是否有新数据更新
     """
     if start_date_default is None:
-        start_date_default = settings.START_DATE_DEFAULT
+        start_date_default = settings.start_date_default
     if max_workers is None:
-        max_workers = settings.MAX_WORKERS
-
-    db = get_db()
+        max_workers = settings.max_workers
 
     if end_date is None:
         end_date = datetime.now().strftime('%Y%m%d')
 
-    stocks_df = sync_stock_list()
+    stocks_df = await sync_stock_list(session)
     codes = stocks_df['code'].tolist()
 
     print(f'开始增量更新 {len(codes)} 只股票，结束日期: {end_date}')
@@ -292,8 +331,9 @@ def incremental_update(
         if force_full:
             start_date = start_date_default
         else:
-            last_sync = db.get_stock_last_sync_date(code)
-            if last_sync:
+            sync_status = await session.get(StockSyncStatus, code)
+            if sync_status and sync_status.last_sync_date:
+                last_sync = sync_status.last_sync_date.strftime('%Y%m%d')
                 start_date = (datetime.strptime(last_sync, '%Y%m%d') + timedelta(days=1)).strftime('%Y%m%d')
             else:
                 start_date = start_date_default
@@ -333,15 +373,78 @@ def incremental_update(
         )
 
         if not df.empty:
-            db.save_daily_data(df)
+            # Build records for DailyQuote, only including columns that exist in the model
+            records = []
+            for _, row in df.iterrows():
+                trade_date_str = str(row['trade_date'])
+                records.append({
+                    'code': row['code'],
+                    'trade_date': date(
+                        int(trade_date_str[:4]),
+                        int(trade_date_str[4:6]),
+                        int(trade_date_str[6:8])
+                    ),
+                    'open': row.get('open'),
+                    'high': row.get('high'),
+                    'low': row.get('low'),
+                    'close': row.get('close'),
+                    'volume': int(row['volume']) if pd.notna(row.get('volume')) else None,
+                    'amount': row.get('amount'),
+                    'pct_chg': row.get('pct_chg'),
+                    'turn': row.get('turn'),
+                    'pe_ttm': row.get('pe_ttm'),
+                    'pb_mrq': row.get('pb_mrq'),
+                    'ps_ttm': row.get('ps_ttm'),
+                    'pcf_ncf_ttm': row.get('pcf_ncf_ttm'),
+                })
+
+            # INSERT OR REPLACE: update on duplicate key
+            stmt = mysql_insert(DailyQuote).values(records)
+            stmt = stmt.on_duplicate_key_update(
+                open=stmt.inserted.open,
+                high=stmt.inserted.high,
+                low=stmt.inserted.low,
+                close=stmt.inserted.close,
+                volume=stmt.inserted.volume,
+                amount=stmt.inserted.amount,
+                pct_chg=stmt.inserted.pct_chg,
+                turn=stmt.inserted.turn,
+                pe_ttm=stmt.inserted.pe_ttm,
+                pb_mrq=stmt.inserted.pb_mrq,
+                ps_ttm=stmt.inserted.ps_ttm,
+                pcf_ncf_ttm=stmt.inserted.pcf_ncf_ttm,
+            )
+            await session.execute(stmt)
+            await session.flush()
+
             total_count += len(df)
-            db.batch_update_sync_status(code_list, end_date)
+
+            # Update sync status
+            sync_records = []
+            end_date_obj = date(
+                int(end_date[:4]),
+                int(end_date[4:6]),
+                int(end_date[6:8])
+            )
+            for code in code_list:
+                sync_records.append({
+                    'code': code,
+                    'last_sync_date': end_date_obj,
+                })
+
+            stmt = mysql_insert(StockSyncStatus).values(sync_records)
+            stmt = stmt.on_duplicate_key_update(
+                last_sync_date=stmt.inserted.last_sync_date,
+            )
+            await session.execute(stmt)
+            await session.flush()
 
     print(f'增量更新完成，共获取 {total_count} 条记录')
     return True
 
 
-def get_price_data(
+async def get_price_data(
+    session: AsyncSession,
     codes: list,
     start_date: str = None,
     end_date: str = None
@@ -350,6 +453,7 @@ def get_price_data(
     获取价格数据（增量更新 + 数据库加载）
 
     参数:
+        session: AsyncSession 数据库会话
         codes: 股票代码列表
         start_date: 开始日期
         end_date: 结束日期
@@ -358,18 +462,41 @@ def get_price_data(
         价格透视表（index=日期, columns=股票代码）
     """
     if start_date is None:
-        start_date = settings.START_DATE_DEFAULT
+        start_date = settings.start_date_default
     if end_date is None:
         end_date = datetime.now().strftime('%Y%m%d')
 
-    db = get_db()
-
-    incremental_update(end_date)
+    await incremental_update(session, end_date)
 
     print('从数据库加载数据...')
-    price_data = db.load_price_data(codes, start_date, end_date)
+
+    start_date_dt = date(
+        int(start_date[:4]),
+        int(start_date[4:6]),
+        int(start_date[6:8])
+    )
+    end_date_dt = date(
+        int(end_date[:4]),
+        int(end_date[4:6]),
+        int(end_date[6:8])
+    )
+
+    query = (
+        select(DailyQuote.code, DailyQuote.trade_date, DailyQuote.close)
+        .where(DailyQuote.code.in_(codes))
+        .where(DailyQuote.trade_date >= start_date_dt)
+        .where(DailyQuote.trade_date <= end_date_dt)
+        .order_by(DailyQuote.trade_date)
+    )
+
+    # Use sync engine for pandas read_sql
+    price_data = pd.read_sql(query, engine.sync_engine)
 
     if not price_data.empty:
+        # Pivot to wide format: index=trade_date, columns=code, values=close
+        price_data = price_data.pivot(
+            index='trade_date', columns='code', values='close'
+        )
         print(f'加载完成: {len(price_data)} 个交易日, {len(price_data.columns)} 只股票')
     else:
         print('警告: 未加载到任何数据')
@@ -379,7 +506,10 @@ def get_price_data(
 
 # ==================== 板块数据同步 ====================
 
-def sync_sector_data(progress_callback: Callable = None) -> dict:
+async def sync_sector_data(
+    session: AsyncSession,
+    progress_callback: Callable = None
+) -> dict:
     """
     同步板块数据（行业分类 + 指数成分）
 
@@ -389,7 +519,6 @@ def sync_sector_data(progress_callback: Callable = None) -> dict:
     - index_sz50: 上证50成分
     - index_zz500: 中证500成分
     """
-    db = get_db()
     print('开始同步板块数据...')
 
     if progress_callback:
@@ -415,11 +544,39 @@ def sync_sector_data(progress_callback: Callable = None) -> dict:
             stock_industry.append((code, sector_code))
 
     unique_industries = list(set(industry_data))
-    db.save_sectors(unique_industries)
+
+    # Save sector list (INSERT OR IGNORE)
+    sector_records = [
+        {'sector_code': s[0], 'sector_name': s[1], 'sector_type': s[2]}
+        for s in unique_industries
+    ]
+    if sector_records:
+        stmt = mysql_insert(SectorList).values(sector_records)
+        stmt = stmt.on_duplicate_key_update(sector_code=stmt.inserted.sector_code)
+        await session.execute(stmt)
+        await session.flush()
     print(f'行业分类: {len(unique_industries)} 个板块')
 
-    db.clear_stock_sectors('证监会行业分类')
-    db.save_stock_sectors(stock_industry)
+    # Clear old stock-sector mappings for industry type
+    await session.execute(
+        delete(StockSector).where(
+            StockSector.sector_code.in_(
+                select(SectorList.sector_code).where(SectorList.sector_type == '证监会行业分类')
+            )
+        )
+    )
+    await session.flush()
+
+    # Save new stock-industry mappings
+    stock_industry_records = [
+        {'code': s[0], 'sector_code': s[1]}
+        for s in stock_industry
+    ]
+    if stock_industry_records:
+        stmt = mysql_insert(StockSector).values(stock_industry_records)
+        stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
+        await session.execute(stmt)
+        await session.flush()
     print(f'股票-行业关系: {len(stock_industry)} 条')
 
     if progress_callback:
@@ -432,8 +589,21 @@ def sync_sector_data(progress_callback: Callable = None) -> dict:
     while (rs.error_code == '0') & rs.next():
         row = rs.get_row_data()
         hs300_stocks.append((row[1], 'index_hs300'))
-    db.save_sectors([('index_hs300', '沪深300', '指数成分')])
-    db.save_stock_sectors(hs300_stocks)
+
+    stmt = mysql_insert(SectorList).values([
+        {'sector_code': 'index_hs300', 'sector_name': '沪深300', 'sector_type': '指数成分'}
+    ])
+    stmt = stmt.on_duplicate_key_update(sector_code=stmt.inserted.sector_code)
+    await session.execute(stmt)
+    await session.flush()
+
+    if hs300_stocks:
+        stmt = mysql_insert(StockSector).values([
+            {'code': s[0], 'sector_code': s[1]} for s in hs300_stocks
+        ])
+        stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
+        await session.execute(stmt)
+        await session.flush()
     print(f'沪深300: {len(hs300_stocks)} 只')
 
     if progress_callback:
@@ -446,8 +616,21 @@ def sync_sector_data(progress_callback: Callable = None) -> dict:
     while (rs.error_code == '0') & rs.next():
         row = rs.get_row_data()
         sz50_stocks.append((row[1], 'index_sz50'))
-    db.save_sectors([('index_sz50', '上证50', '指数成分')])
-    db.save_stock_sectors(sz50_stocks)
+
+    stmt = mysql_insert(SectorList).values([
+        {'sector_code': 'index_sz50', 'sector_name': '上证50', 'sector_type': '指数成分'}
+    ])
+    stmt = stmt.on_duplicate_key_update(sector_code=stmt.inserted.sector_code)
+    await session.execute(stmt)
+    await session.flush()
+
+    if sz50_stocks:
+        stmt = mysql_insert(StockSector).values([
+            {'code': s[0], 'sector_code': s[1]} for s in sz50_stocks
+        ])
+        stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
+        await session.execute(stmt)
+        await session.flush()
     print(f'上证50: {len(sz50_stocks)} 只')
 
     if progress_callback:
@@ -460,8 +643,21 @@ def sync_sector_data(progress_callback: Callable = None) -> dict:
     while (rs.error_code == '0') & rs.next():
         row = rs.get_row_data()
         zz500_stocks.append((row[1], 'index_zz500'))
-    db.save_sectors([('index_zz500', '中证500', '指数成分')])
-    db.save_stock_sectors(zz500_stocks)
+
+    stmt = mysql_insert(SectorList).values([
+        {'sector_code': 'index_zz500', 'sector_name': '中证500', 'sector_type': '指数成分'}
+    ])
+    stmt = stmt.on_duplicate_key_update(sector_code=stmt.inserted.sector_code)
+    await session.execute(stmt)
+    await session.flush()
+
+    if zz500_stocks:
+        stmt = mysql_insert(StockSector).values([
+            {'code': s[0], 'sector_code': s[1]} for s in zz500_stocks
+        ])
+        stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
+        await session.execute(stmt)
+        await session.flush()
     print(f'中证500: {len(zz500_stocks)} 只')
 
     if progress_callback:

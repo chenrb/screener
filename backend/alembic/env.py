@@ -1,6 +1,5 @@
 import asyncio
 from logging.config import fileConfig
-import importlib.util
 
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -13,16 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import settings
-
-# Import Base directly from models module to avoid triggering
-# app.core.__init__.py which has unresolved import dependencies
-spec = importlib.util.spec_from_file_location(
-    "app.core.models",
-    str(Path(__file__).resolve().parent.parent / "app" / "core" / "models.py"),
-)
-models_module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(models_module)
-Base = models_module.Base
+from app.core.models import Base
 
 config = context.config
 
