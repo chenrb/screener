@@ -1,10 +1,16 @@
 """
 backend/app/api/v1/sync.py - 同步任务API
 """
-from fastapi import APIRouter, BackgroundTasks, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, BackgroundTasks, Query, WebSocket, WebSocketDisconnect, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 from datetime import datetime
 
-from app.core.database import get_db
+from app.core.database import get_db_session
+from app.core.models import (
+    StockList as StockListModel,
+    DailyQuote as DailyQuoteModel,
+)
 from app.tasks.sync_manager import sync_manager
 from app.models.sync import SyncTaskRequest, TaskResponse, TaskStatus, SyncStatusResponse
 
@@ -14,7 +20,7 @@ router = APIRouter()
 @router.post("/stock-list", response_model=TaskResponse)
 async def trigger_sync_stock_list(
     background_tasks: BackgroundTasks,
-    force: bool = Query(False)
+    force: bool = Query(False),
 ):
     """触发股票列表同步"""
     task_id = sync_manager.create_task("stock_list", force=force)
@@ -25,7 +31,7 @@ async def trigger_sync_stock_list(
 @router.post("/daily-quotes", response_model=TaskResponse)
 async def trigger_sync_daily_quotes(
     background_tasks: BackgroundTasks,
-    request: SyncTaskRequest
+    request: SyncTaskRequest,
 ):
     """触发日线数据同步"""
     task_id = sync_manager.create_task(
@@ -33,7 +39,7 @@ async def trigger_sync_daily_quotes(
         start_date=request.start_date,
         end_date=request.end_date,
         force=request.force,
-        max_workers=request.max_workers or 5
+        max_workers=request.max_workers or 5,
     )
     background_tasks.add_task(
         sync_manager.run_sync_daily_quotes,
@@ -41,7 +47,7 @@ async def trigger_sync_daily_quotes(
         request.start_date,
         request.end_date,
         request.force,
-        request.max_workers or 5
+        request.max_workers or 5,
     )
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
 
@@ -55,16 +61,27 @@ async def trigger_sync_sectors(background_tasks: BackgroundTasks):
 
 
 @router.get("/status", response_model=SyncStatusResponse)
-async def get_sync_status():
+async def get_sync_status(session: AsyncSession = Depends(get_db_session)):
     """获取同步状态"""
-    db = get_db()
-    stats = db.get_stats()
+    stocks_count = (
+        await session.execute(select(func.count()).select_from(StockListModel))
+    ).scalar() or 0
+
+    quotes_count = (
+        await session.execute(select(func.count()).select_from(DailyQuoteModel))
+    ).scalar() or 0
+
+    latest_trade_date_result = await session.execute(
+        select(func.max(DailyQuoteModel.trade_date))
+    )
+    latest_trade_date = latest_trade_date_result.scalar()
+    latest_date_str = latest_trade_date.strftime("%Y%m%d") if latest_trade_date else None
 
     return SyncStatusResponse(
-        stocks_count=stats['stocks_count'],
-        quotes_count=stats['quotes_count'],
-        latest_trade_date=stats['latest_trade_date'],
-        last_sync_date=stats['latest_trade_date']
+        stocks_count=stocks_count,
+        quotes_count=quotes_count,
+        latest_trade_date=latest_date_str,
+        last_sync_date=latest_date_str,
     )
 
 
@@ -83,7 +100,7 @@ async def get_task_status(task_id: str):
         "message": task.message,
         "error": task.error,
         "created_at": task.created_at.isoformat() if task.created_at else None,
-        "completed_at": task.completed_at.isoformat() if task.completed_at else None
+        "completed_at": task.completed_at.isoformat() if task.completed_at else None,
     }
 
 
@@ -99,11 +116,11 @@ async def get_sync_history():
                 "status": t.status.value,
                 "progress": t.progress,
                 "message": t.message,
-                "created_at": t.created_at.isoformat() if t.created_at else None
+                "created_at": t.created_at.isoformat() if t.created_at else None,
             }
             for t in tasks
         ],
-        "total": len(tasks)
+        "total": len(tasks),
     }
 
 

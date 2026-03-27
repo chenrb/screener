@@ -1,13 +1,16 @@
 """
 backend/app/api/v1/rps.py - RPS策略API
 """
-from fastapi import APIRouter, Query, HTTPException
+import pandas as pd
+from fastapi import APIRouter, Query, HTTPException, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from datetime import datetime
 from typing import Optional
 
-from app.core.database import get_db
+from app.core.database import get_db_session, engine
+from app.core.models import StockList as StockListModel, DailyQuote as DailyQuoteModel
 from app.core.rps import multi_period_rps, filter_strong_stocks, get_rps_for_stock
-from app.core.baostock import login, logout
 from app.models.rps import RPSResult, StrongStocksResponse, RPSRequest
 
 router = APIRouter()
@@ -16,10 +19,9 @@ router = APIRouter()
 @router.post("/calculate")
 async def calculate_rps(request: RPSRequest):
     """计算RPS（触发计算，不返回结果）"""
-    # 这里只返回任务状态，实际计算通过同步任务完成
     return {
         "message": "RPS计算需要先同步数据",
-        "hint": "请使用 /sync/daily-quotes 接口同步数据后再查询"
+        "hint": "请使用 /sync/daily-quotes 接口同步数据后再查询",
     }
 
 
@@ -27,57 +29,80 @@ async def calculate_rps(request: RPSRequest):
 async def get_strong_stocks(
     rps250_threshold: float = Query(90, ge=0, le=100),
     rps120_threshold: float = Query(90, ge=0, le=100),
-    date: Optional[str] = Query(None, pattern=r"^\d{8}$")
+    date: Optional[str] = Query(None, pattern=r"^\d{8}$"),
+    session: AsyncSession = Depends(get_db_session),
 ):
     """获取强势股列表"""
-    db = get_db()
+    end_date = date or datetime.now().strftime("%Y%m%d")
 
-    end_date = date or datetime.now().strftime('%Y%m%d')
+    # Get all stock codes
+    codes_result = await session.execute(select(StockListModel.code))
+    codes = [row[0] for row in codes_result.all()]
 
-    codes = db.get_all_stock_codes()
     if not codes:
         raise HTTPException(status_code=404, detail="数据库中无股票数据")
 
-    price_data = db.load_price_data(codes, start_date="20230101", end_date=end_date)
+    # Load price data using sync engine for pandas pivot
+    from datetime import date as date_type
+
+    start_dt = date_type(2023, 1, 1)
+    end_dt = date_type(
+        int(end_date[:4]), int(end_date[4:6]), int(end_date[6:8])
+    )
+
+    price_query = (
+        select(DailyQuoteModel.code, DailyQuoteModel.trade_date, DailyQuoteModel.close)
+        .where(DailyQuoteModel.code.in_(codes))
+        .where(DailyQuoteModel.trade_date >= start_dt)
+        .where(DailyQuoteModel.trade_date <= end_dt)
+        .order_by(DailyQuoteModel.trade_date)
+    )
+    price_data = pd.read_sql(price_query, engine.sync_engine)
 
     if price_data.empty:
         raise HTTPException(status_code=404, detail="无价格数据，请先同步")
+
+    # Pivot to wide format
+    price_data = price_data.pivot(
+        index="trade_date", columns="code", values="close"
+    )
 
     rps_results = multi_period_rps(price_data, periods=[10, 20, 50, 120, 250])
 
     strong_codes, latest_date = filter_strong_stocks(
         rps_results,
         rps250_threshold=rps250_threshold,
-        rps120_threshold=rps120_threshold
+        rps120_threshold=rps120_threshold,
     )
 
-    stocks_df = db.get_stock_list()
-    results = []
+    # Get stock info for strong codes
+    stocks_result = await session.execute(
+        select(StockListModel).where(StockListModel.code.in_(strong_codes))
+    )
+    stock_rows = {row.code: row for row in stocks_result.scalars().all()}
 
+    results = []
     for code in strong_codes:
-        row = stocks_df[stocks_df['code'] == code]
+        row = stock_rows.get(code)
         rps_values = get_rps_for_stock(rps_results, code)
 
-        results.append(RPSResult(
-            code=code,
-            name=row.iloc[0]['name'] if not row.empty else '',
-            industry=row.iloc[0].get('industry', '') if not row.empty else '',
-            rps10=rps_values.get('RPS10') if rps_values else None,
-            rps20=rps_values.get('RPS20') if rps_values else None,
-            rps50=rps_values.get('RPS50') if rps_values else None,
-            rps120=rps_values.get('RPS120') if rps_values else None,
-            rps250=rps_values.get('RPS250') if rps_values else None
-        ))
+        results.append(
+            RPSResult(
+                code=code,
+                name=row.name if row else "",
+                industry=row.industry if row else "",
+                rps10=rps_values.get("RPS10") if rps_values else None,
+                rps20=rps_values.get("RPS20") if rps_values else None,
+                rps50=rps_values.get("RPS50") if rps_values else None,
+                rps120=rps_values.get("RPS120") if rps_values else None,
+                rps250=rps_values.get("RPS250") if rps_values else None,
+            )
+        )
 
-    return StrongStocksResponse(
-        date=latest_date,
-        count=len(results),
-        stocks=results
-    )
+    return StrongStocksResponse(date=latest_date, count=len(results), stocks=results)
 
 
 @router.get("/results/{date}")
 async def get_rps_by_date(date: str):
     """获取指定日期的RPS结果（需要先计算）"""
-    # TODO: 实现历史RPS结果查询
     raise HTTPException(status_code=501, detail="功能开发中")

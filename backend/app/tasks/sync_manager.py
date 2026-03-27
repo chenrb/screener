@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from fastapi import WebSocket
 
 from app.models.sync import TaskStatus
+from app.core.database import async_session_factory
 
 
 @dataclass
@@ -147,7 +148,6 @@ class SyncTaskManager:
                 await self.set_task_failed(task_id, "任务已取消")
                 return
 
-            # 导入同步函数
             from app.core.baostock import login, logout, sync_stock_list
 
             login()
@@ -158,7 +158,9 @@ class SyncTaskManager:
                 await self.set_task_failed(task_id, "任务已取消")
                 return
 
-            df = sync_stock_list(force=force, progress_callback=lambda c, t: None)
+            async with async_session_factory() as session:
+                df = await sync_stock_list(session, force=force, progress_callback=lambda c, t: None)
+                await session.commit()
             await self.update_progress(task_id, 90, f"已获取 {len(df)} 只股票")
 
             logout()
@@ -199,17 +201,16 @@ class SyncTaskManager:
 
             await self.update_progress(task_id, 10, "开始增量更新...")
 
-            # 在线程池中运行同步函数
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(
-                None,
-                lambda: incremental_update(
+            async with async_session_factory() as session:
+                await incremental_update(
+                    session,
                     end_date=end_date,
                     force_full=force,
                     start_date_default=start_date or settings.start_date_default,
-                    max_workers=max_workers
+                    max_workers=max_workers,
+                    progress_callback=progress_callback,
                 )
-            )
+                await session.commit()
 
             logout()
             await self.set_task_completed(task_id, "日线数据同步完成")
@@ -238,7 +239,9 @@ class SyncTaskManager:
                 progress = int(10 + (current / total) * 80)
                 await self.update_progress(task_id, progress, message)
 
-            await sync_sector_data(progress_callback=sector_progress_callback)
+            async with async_session_factory() as session:
+                await sync_sector_data(session, progress_callback=sector_progress_callback)
+                await session.commit()
 
             logout()
             await self.set_task_completed(task_id, "板块数据同步完成")
