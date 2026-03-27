@@ -6,7 +6,7 @@ server:
 
 # 数据库配置
 database:
-  path: "stock_data.db"
+  url: "mysql+aiomysql://root:qwer1q2w3e4r5t@localhost:3306/stock_data?charset=utf8mb4"
 
 # CORS 配置
 cors:

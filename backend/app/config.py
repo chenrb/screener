@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # 数据库
-    database_path: str = "stock_data.db"
+    database_url: str = "mysql+aiomysql://root:qwer1q2w3e4r5t@localhost:3306/stock_data?charset=utf8mb4"
 
     # CORS
     cors_origins: List[str] = ["http://localhost:5173"]
@@ -45,9 +45,6 @@ class Settings(BaseSettings):
     log_file: str = "screener.log"
     log_max_bytes: int = 10485760
     log_backup_count: int = 5
-
-    # 兼容旧代码
-    STOCK_LIST_CACHE_DAYS: int = 7
 
     class Config:
         env_file = ".env"
@@ -85,7 +82,7 @@ class Settings(BaseSettings):
             server_host=server.get("host", "0.0.0.0"),
             server_port=server.get("port", 8000),
             debug=server.get("debug", False),
-            database_path=database.get("path", "stock_data.db"),
+            database_url=database.get("url", "mysql+aiomysql://root:qwer1q2w3e4r5t@localhost:3306/stock_data?charset=utf8mb4"),
             cors_origins=cors.get("origins", ["http://localhost:5173"]),
             start_date_default=baostock.get("start_date_default", "20200101"),
             max_workers=baostock.get("max_workers", 5),
@@ -97,7 +94,6 @@ class Settings(BaseSettings):
             rps_threshold_20=thresholds.get("rps20", 20.0),
             rps_threshold_10=thresholds.get("rps10", 10.0),
             stock_list_cache_days=sync.get("stock_list_cache_days", 7),
-            STOCK_LIST_CACHE_DAYS=sync.get("stock_list_cache_days", 7),
             log_level=logging_conf.get("level", "INFO"),
             log_dir=logging_conf.get("dir", "logs"),
             log_file=logging_conf.get("file", "screener.log"),
@@ -110,13 +106,6 @@ class Settings(BaseSettings):
         """解析 CORS 源列表"""
         return self.cors_origins
 
-    @property
-    def DATABASE_PATH(self) -> str:
-        """数据库路径（兼容旧代码）"""
-        db_path = Path(self.database_path)
-        if db_path.is_absolute():
-            return str(db_path)
-        return str(Path(__file__).parent.parent / self.database_path)
 
 
 # 全局配置实例
