@@ -374,7 +374,14 @@ async def incremental_update(
             if processed % 100 == 0:
                 print(f'已处理 {processed}/{total_codes} 只股票')
             if progress_callback:
-                progress_callback(processed, total_codes)
+                try:
+                    loop = asyncio.get_event_loop()
+                    if loop.is_running():
+                        asyncio.ensure_future(_call_callback(progress_callback, processed, total_codes))
+                    else:
+                        loop.run_until_complete(_call_callback(progress_callback, processed, total_codes))
+                except RuntimeError:
+                    _call_callback(progress_callback, processed, total_codes)
 
         df = fetch_stocks_batch(
             code_list,
