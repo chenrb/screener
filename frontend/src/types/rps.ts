@@ -2,7 +2,7 @@
 export interface RPSResult {
   code: string;
   name: string | null;
-  industry: string | null;
+  sector_name: string | null;
   rps10: number | null;
   rps20: number | null;
   rps50: number | null;

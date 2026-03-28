@@ -5,11 +5,15 @@ backend/app/core/baostock.py - Baostock 数据获取模块
 import baostock as bs
 import pandas as pd
 import time
+import threading
 from datetime import datetime, timedelta, date
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Callable, Optional, Awaitable
 import asyncio
 import inspect
+
+# baostock 不是线程安全的，所有 API 调用必须串行
+_bs_lock = threading.Lock()
 
 from sqlalchemy import select, delete, func
 from sqlalchemy.dialects.mysql import insert as mysql_insert
@@ -17,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.models import StockList, DailyQuote, StockSyncStatus, SectorList, StockSector
+from app.utils.logging import sync_logger as logger
 from app.core.database import engine
 
 
@@ -37,13 +42,13 @@ def login():
     lg = bs.login()
     if lg.error_code != '0':
         raise Exception(f'登录失败: {lg.error_msg}')
-    print('baostock 登录成功')
+    logger.info('baostock 登录成功')
 
 
 def logout():
     """登出 baostock"""
     bs.logout()
-    print('baostock 已登出')
+    logger.info('baostock 已登出')
 
 
 # ==================== 交易日历 ====================
@@ -81,7 +86,7 @@ async def sync_stock_list(
     progress_callback: Callable = None
 ) -> pd.DataFrame:
     """
-    增量同步股票列表（含行业分类）
+    增量同步股票列表
 
     参数:
         session: AsyncSession 数据库会话
@@ -97,7 +102,7 @@ async def sync_stock_list(
         result = await session.execute(select(StockList.code))
         existing_codes = {row[0] for row in result.all()}
 
-    print('正在获取股票列表...')
+    logger.info('正在获取股票列表...')
 
     today = datetime.now().strftime('%Y-%m-%d')
     rs = bs.query_all_stock(day=today)
@@ -113,39 +118,24 @@ async def sync_stock_list(
                 })
 
     if not stock_data:
-        print(f'股票列表已是最新，共 {len(existing_codes)} 只')
+        logger.info(f'股票列表已是最新，共 {len(existing_codes)} 只')
         result = await session.execute(select(StockList))
         rows = result.scalars().all()
         if rows:
             df = pd.DataFrame([{
                 'code': r.code,
                 'name': r.name,
-                'industry': r.industry,
-                'industry_classification': r.industry_classification,
             } for r in rows])
             return df
         return pd.DataFrame()
 
-    print(f'发现 {len(stock_data)} 只新股票，正在获取行业分类...')
-
-    industry_map = {}
-    rs = bs.query_stock_industry()
-    while (rs.error_code == '0') & rs.next():
-        row = rs.get_row_data()
-        industry_map[row[0]] = {
-            'industry': row[2] if len(row) > 2 else '',
-            'industry_classification': row[3] if len(row) > 3 else ''
-        }
+    logger.info(f'发现 {len(stock_data)} 只新股票')
 
     records = []
     for stock in stock_data:
-        code = stock['code']
-        industry_info = industry_map.get(code, {})
         records.append({
-            'code': code,
+            'code': stock['code'],
             'name': stock['name'],
-            'industry': industry_info.get('industry', ''),
-            'industry_classification': industry_info.get('industry_classification', ''),
             'updated_at': datetime.now(),
         })
 
@@ -156,7 +146,7 @@ async def sync_stock_list(
     await session.flush()
 
     inserted = len(records)
-    print(f'新增 {inserted} 只股票，共 {len(existing_codes) + inserted} 只')
+    logger.info(f'新增 {inserted} 只股票，共 {len(existing_codes) + inserted} 只')
 
     result = await session.execute(select(StockList))
     rows = result.scalars().all()
@@ -164,8 +154,6 @@ async def sync_stock_list(
         df = pd.DataFrame([{
             'code': r.code,
             'name': r.name,
-            'industry': r.industry,
-            'industry_classification': r.industry_classification,
         } for r in rows])
         return df
 
@@ -203,39 +191,40 @@ def fetch_stock_history(
 
     for attempt in range(retry):
         try:
-            rs = bs.query_history_k_data_plus(
-                code,
-                fields,
-                start_date=start_fmt,
-                end_date=end_fmt,
-                frequency="d",
-                adjustflag="2"
-            )
+            with _bs_lock:
+                rs = bs.query_history_k_data_plus(
+                    code,
+                    fields,
+                    start_date=start_fmt,
+                    end_date=end_fmt,
+                    frequency="d",
+                    adjustflag="2"
+                )
 
-            data_list = []
-            while (rs.error_code == '0') & rs.next():
-                row = rs.get_row_data()
-                if row[5]:
-                    data_list.append({
-                        'code': row[1],
-                        'trade_date': row[0].replace('-', ''),
-                        'open': float(row[2]) if row[2] else None,
-                        'high': float(row[3]) if row[3] else None,
-                        'low': float(row[4]) if row[4] else None,
-                        'close': float(row[5]) if row[5] else None,
-                        'preclose': float(row[6]) if row[6] else None,
-                        'volume': float(row[7]) if row[7] else None,
-                        'amount': float(row[8]) if row[8] else None,
-                        'adjustflag': row[9],
-                        'turn': float(row[10]) if row[10] else None,
-                        'tradestatus': row[11],
-                        'pct_chg': float(row[12]) if row[12] else None,
-                        'pe_ttm': float(row[13]) if row[13] else None,
-                        'pb_mrq': float(row[14]) if row[14] else None,
-                        'ps_ttm': float(row[15]) if row[15] else None,
-                        'pcf_ncf_ttm': float(row[16]) if row[16] else None,
-                        'is_st': row[17]
-                    })
+                data_list = []
+                while (rs.error_code == '0') & rs.next():
+                    row = rs.get_row_data()
+                    if row[5]:
+                        data_list.append({
+                            'code': row[1],
+                            'trade_date': row[0].replace('-', ''),
+                            'open': float(row[2]) if row[2] else None,
+                            'high': float(row[3]) if row[3] else None,
+                            'low': float(row[4]) if row[4] else None,
+                            'close': float(row[5]) if row[5] else None,
+                            'preclose': float(row[6]) if row[6] else None,
+                            'volume': float(row[7]) if row[7] else None,
+                            'amount': float(row[8]) if row[8] else None,
+                            'adjustflag': row[9],
+                            'turn': float(row[10]) if row[10] else None,
+                            'tradestatus': row[11],
+                            'pct_chg': float(row[12]) if row[12] else None,
+                            'pe_ttm': float(row[13]) if row[13] else None,
+                            'pb_mrq': float(row[14]) if row[14] else None,
+                            'ps_ttm': float(row[15]) if row[15] else None,
+                            'pcf_ncf_ttm': float(row[16]) if row[16] else None,
+                            'is_st': row[17]
+                        })
 
             return pd.DataFrame(data_list)
 
@@ -243,61 +232,120 @@ def fetch_stock_history(
             if attempt < retry - 1:
                 time.sleep(1)
             else:
-                print(f'获取 {code} 数据失败: {e}')
+                logger.error(f'获取 {code} 数据失败: {e}')
                 return pd.DataFrame()
 
     return pd.DataFrame()
 
 
-def fetch_stocks_batch(
-    codes: list,
-    start_date: str,
+async def _save_stock_data(
+    session: AsyncSession,
+    code: str,
+    df: pd.DataFrame,
     end_date: str,
-    max_workers: int = None,
-    progress_callback: Callable = None
-) -> pd.DataFrame:
+) -> int:
+    """将单只股票的数据写入数据库，返回写入条数"""
+    if df.empty:
+        return 0
+
+    records = []
+    for _, row in df.iterrows():
+        trade_date_str = str(row['trade_date'])
+        records.append({
+            'code': row['code'],
+            'trade_date': date(
+                int(trade_date_str[:4]),
+                int(trade_date_str[4:6]),
+                int(trade_date_str[6:8])
+            ),
+            'open': row.get('open') if pd.notna(row.get('open')) else None,
+            'high': row.get('high') if pd.notna(row.get('high')) else None,
+            'low': row.get('low') if pd.notna(row.get('low')) else None,
+            'close': row.get('close') if pd.notna(row.get('close')) else None,
+            'volume': int(row['volume']) if pd.notna(row.get('volume')) else None,
+            'amount': row.get('amount') if pd.notna(row.get('amount')) else None,
+            'pct_chg': row.get('pct_chg') if pd.notna(row.get('pct_chg')) else None,
+            'turn': row.get('turn') if pd.notna(row.get('turn')) else None,
+            'pe_ttm': row.get('pe_ttm') if pd.notna(row.get('pe_ttm')) else None,
+            'pb_mrq': row.get('pb_mrq') if pd.notna(row.get('pb_mrq')) else None,
+            'ps_ttm': row.get('ps_ttm') if pd.notna(row.get('ps_ttm')) else None,
+            'pcf_ncf_ttm': row.get('pcf_ncf_ttm') if pd.notna(row.get('pcf_ncf_ttm')) else None,
+        })
+
+    stmt = mysql_insert(DailyQuote).values(records)
+    stmt = stmt.on_duplicate_key_update(
+        open=stmt.inserted.open,
+        high=stmt.inserted.high,
+        low=stmt.inserted.low,
+        close=stmt.inserted.close,
+        volume=stmt.inserted.volume,
+        amount=stmt.inserted.amount,
+        pct_chg=stmt.inserted.pct_chg,
+        turn=stmt.inserted.turn,
+        pe_ttm=stmt.inserted.pe_ttm,
+        pb_mrq=stmt.inserted.pb_mrq,
+        ps_ttm=stmt.inserted.ps_ttm,
+        pcf_ncf_ttm=stmt.inserted.pcf_ncf_ttm,
+    )
+    await session.execute(stmt)
+    await session.flush()
+
+    # Update sync status
+    end_date_obj = date(
+        int(end_date[:4]),
+        int(end_date[4:6]),
+        int(end_date[6:8])
+    )
+    stmt = mysql_insert(StockSyncStatus).values([{
+        'code': code,
+        'last_sync_date': end_date_obj,
+    }])
+    stmt = stmt.on_duplicate_key_update(last_sync_date=stmt.inserted.last_sync_date)
+    await session.execute(stmt)
+    await session.flush()
+
+    return len(records)
+
+
+async def sync_single_stock(
+    session: AsyncSession,
+    code: str,
+    start_date: str = None,
+    end_date: str = None,
+) -> dict:
     """
-    并发获取多只股票的历史数据
+    同步单只股票的日线数据
 
     参数:
-        codes: 股票代码列表
-        start_date: 开始日期
-        end_date: 结束日期
-        max_workers: 最大并发数
-        progress_callback: 进度回调函数 callback(completed, total)
+        session: AsyncSession 数据库会话
+        code: 股票代码，格式 sh.600000
+        start_date: 开始日期，默认从上次同步日期或配置默认值
+        end_date: 结束日期，默认为今天
 
     返回:
-        合并后的 DataFrame
+        {"code": str, "records": int}
     """
-    if max_workers is None:
-        max_workers = settings.max_workers
+    if end_date is None:
+        end_date = datetime.now().strftime('%Y%m%d')
 
-    all_data = []
-    completed = 0
-    total = len(codes)
+    if start_date is None:
+        sync_status = await session.get(StockSyncStatus, code)
+        if sync_status and sync_status.last_sync_date:
+            last_sync = sync_status.last_sync_date.strftime('%Y%m%d')
+            start_date = (datetime.strptime(last_sync, '%Y%m%d') + timedelta(days=1)).strftime('%Y%m%d')
+        else:
+            start_date = settings.start_date_default
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        futures = {
-            executor.submit(fetch_stock_history, code, start_date, end_date): code
-            for code in codes
-        }
+    if start_date > end_date:
+        return {"code": code, "records": 0, "message": "数据已是最新"}
 
-        for future in as_completed(futures):
-            code = futures[future]
-            try:
-                df = future.result()
-                if not df.empty:
-                    all_data.append(df)
-            except Exception as e:
-                print(f'{code} 获取失败: {e}')
+    df = fetch_stock_history(code, start_date, end_date)
 
-            completed += 1
-            if progress_callback:
-                progress_callback(completed, total)
+    if df.empty:
+        return {"code": code, "records": 0, "message": "无新数据"}
 
-    if all_data:
-        return pd.concat(all_data, ignore_index=True)
-    return pd.DataFrame()
+    count = await _save_stock_data(session, code, df, end_date)
+    return {"code": code, "records": count}
 
 
 # ==================== 增量更新 ====================
@@ -311,7 +359,7 @@ async def incremental_update(
     progress_callback: Callable = None
 ) -> bool:
     """
-    增量更新数据（按股票维度）
+    增量更新数据（逐只股票同步：拉取一条，入库一条）
 
     参数:
         session: AsyncSession 数据库会话
@@ -335,131 +383,65 @@ async def incremental_update(
     stocks_df = await sync_stock_list(session)
     codes = stocks_df['code'].tolist()
 
-    print(f'开始增量更新 {len(codes)} 只股票，结束日期: {end_date}')
+    logger.info(f'开始增量更新 {len(codes)} 只股票，结束日期: {end_date}')
 
-    update_tasks = {}
-
+    # 计算每只股票的起始日期
+    code_start_dates = {}
     for code in codes:
         if force_full:
-            start_date = start_date_default
+            code_start_dates[code] = start_date_default
         else:
             sync_status = await session.get(StockSyncStatus, code)
             if sync_status and sync_status.last_sync_date:
                 last_sync = sync_status.last_sync_date.strftime('%Y%m%d')
-                start_date = (datetime.strptime(last_sync, '%Y%m%d') + timedelta(days=1)).strftime('%Y%m%d')
+                code_start_dates[code] = (datetime.strptime(last_sync, '%Y%m%d') + timedelta(days=1)).strftime('%Y%m%d')
             else:
-                start_date = start_date_default
+                code_start_dates[code] = start_date_default
 
-        if start_date <= end_date:
-            if start_date not in update_tasks:
-                update_tasks[start_date] = []
-            update_tasks[start_date].append(code)
+    # 过滤掉不需要更新的
+    code_start_dates = {c: s for c, s in code_start_dates.items() if s <= end_date}
 
-    if not update_tasks:
-        print('所有股票数据已是最新')
+    if not code_start_dates:
+        logger.info('所有股票数据已是最新')
         return False
 
-    total_codes = sum(len(v) for v in update_tasks.values())
-    print(f'需更新 {total_codes} 只股票的数据')
+    total = len(code_start_dates)
+    logger.info(f'需更新 {total} 只股票的数据')
 
-    total_count = 0
-    processed = 0
+    # 用线程池并发拉取，逐个完成立即入库
+    completed = 0
+    success_count = 0
+    fail_count = 0
+    total_records = 0
 
-    for start_date, code_list in update_tasks.items():
-        print(f'处理 {start_date} -> {end_date}，共 {len(code_list)} 只股票')
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {
+            executor.submit(fetch_stock_history, code, sd, end_date): code
+            for code, sd in code_start_dates.items()
+        }
 
-        def progress_cb(completed, total):
-            nonlocal processed
-            processed += 1
-            if processed % 100 == 0:
-                print(f'已处理 {processed}/{total_codes} 只股票')
+        for future in as_completed(futures):
+            code = futures[future]
+            completed += 1
+
+            try:
+                df = future.result()
+                if not df.empty:
+                    count = await _save_stock_data(session, code, df, end_date)
+                    total_records += count
+                    success_count += 1
+                    logger.info(f'[{completed}/{total}] {code} 同步完成，{count} 条记录')
+                else:
+                    logger.info(f'[{completed}/{total}] {code} 无新数据')
+            except Exception as e:
+                fail_count += 1
+                logger.error(f'[{completed}/{total}] {code} 同步失败: {e}')
+
             if progress_callback:
-                try:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        asyncio.ensure_future(_call_callback(progress_callback, processed, total_codes))
-                    else:
-                        loop.run_until_complete(_call_callback(progress_callback, processed, total_codes))
-                except RuntimeError:
-                    _call_callback(progress_callback, processed, total_codes)
+                await _call_callback(progress_callback, completed, total)
 
-        df = fetch_stocks_batch(
-            code_list,
-            start_date,
-            end_date,
-            max_workers=max_workers,
-            progress_callback=progress_cb
-        )
-
-        if not df.empty:
-            # Build records for DailyQuote, only including columns that exist in the model
-            records = []
-            for _, row in df.iterrows():
-                trade_date_str = str(row['trade_date'])
-                records.append({
-                    'code': row['code'],
-                    'trade_date': date(
-                        int(trade_date_str[:4]),
-                        int(trade_date_str[4:6]),
-                        int(trade_date_str[6:8])
-                    ),
-                    'open': row.get('open'),
-                    'high': row.get('high'),
-                    'low': row.get('low'),
-                    'close': row.get('close'),
-                    'volume': int(row['volume']) if pd.notna(row.get('volume')) else None,
-                    'amount': row.get('amount'),
-                    'pct_chg': row.get('pct_chg'),
-                    'turn': row.get('turn'),
-                    'pe_ttm': row.get('pe_ttm'),
-                    'pb_mrq': row.get('pb_mrq'),
-                    'ps_ttm': row.get('ps_ttm'),
-                    'pcf_ncf_ttm': row.get('pcf_ncf_ttm'),
-                })
-
-            # INSERT OR REPLACE: update on duplicate key
-            stmt = mysql_insert(DailyQuote).values(records)
-            stmt = stmt.on_duplicate_key_update(
-                open=stmt.inserted.open,
-                high=stmt.inserted.high,
-                low=stmt.inserted.low,
-                close=stmt.inserted.close,
-                volume=stmt.inserted.volume,
-                amount=stmt.inserted.amount,
-                pct_chg=stmt.inserted.pct_chg,
-                turn=stmt.inserted.turn,
-                pe_ttm=stmt.inserted.pe_ttm,
-                pb_mrq=stmt.inserted.pb_mrq,
-                ps_ttm=stmt.inserted.ps_ttm,
-                pcf_ncf_ttm=stmt.inserted.pcf_ncf_ttm,
-            )
-            await session.execute(stmt)
-            await session.flush()
-
-            total_count += len(df)
-
-            # Update sync status
-            sync_records = []
-            end_date_obj = date(
-                int(end_date[:4]),
-                int(end_date[4:6]),
-                int(end_date[6:8])
-            )
-            for code in code_list:
-                sync_records.append({
-                    'code': code,
-                    'last_sync_date': end_date_obj,
-                })
-
-            stmt = mysql_insert(StockSyncStatus).values(sync_records)
-            stmt = stmt.on_duplicate_key_update(
-                last_sync_date=stmt.inserted.last_sync_date,
-            )
-            await session.execute(stmt)
-            await session.flush()
-
-    print(f'增量更新完成，共获取 {total_count} 条记录')
-    return True
+    logger.info(f'增量更新完成: 成功 {success_count}, 失败 {fail_count}, 共 {total_records} 条记录')
+    return total_records > 0
 
 
 async def get_price_data(
@@ -487,7 +469,7 @@ async def get_price_data(
 
     await incremental_update(session, end_date)
 
-    print('从数据库加载数据...')
+    logger.info('从数据库加载数据...')
 
     start_date_dt = date(
         int(start_date[:4]),
@@ -516,9 +498,9 @@ async def get_price_data(
         price_data = price_data.pivot(
             index='trade_date', columns='code', values='close'
         )
-        print(f'加载完成: {len(price_data)} 个交易日, {len(price_data.columns)} 只股票')
+        logger.info(f'加载完成: {len(price_data)} 个交易日, {len(price_data.columns)} 只股票')
     else:
-        print('警告: 未加载到任何数据')
+        logger.warning('未加载到任何数据')
 
     return price_data
 
@@ -538,13 +520,13 @@ async def sync_sector_data(
     - index_sz50: 上证50成分
     - index_zz500: 中证500成分
     """
-    print('开始同步板块数据...')
+    logger.info('开始同步板块数据...')
 
     if progress_callback:
         await _call_callback(progress_callback, 0, 4, "正在获取行业分类...")
 
     # 1. 同步行业分类
-    print('正在获取行业分类...')
+    logger.info('正在获取行业分类...')
     rs = bs.query_stock_industry()
     industry_data = []
     stock_industry = []
@@ -574,7 +556,7 @@ async def sync_sector_data(
         stmt = stmt.on_duplicate_key_update(sector_code=stmt.inserted.sector_code)
         await session.execute(stmt)
         await session.flush()
-    print(f'行业分类: {len(unique_industries)} 个板块')
+    logger.info(f'行业分类: {len(unique_industries)} 个板块')
 
     # Clear old stock-sector mappings for industry type
     await session.execute(
@@ -596,13 +578,13 @@ async def sync_sector_data(
         stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
         await session.execute(stmt)
         await session.flush()
-    print(f'股票-行业关系: {len(stock_industry)} 条')
+    logger.info(f'股票-行业关系: {len(stock_industry)} 条')
 
     if progress_callback:
         await _call_callback(progress_callback, 1, 4, "正在获取沪深300成分...")
 
     # 2. 同步沪深300成分
-    print('正在获取沪深300成分...')
+    logger.info('正在获取沪深300成分...')
     rs = bs.query_hs300_stocks()
     hs300_stocks = []
     while (rs.error_code == '0') & rs.next():
@@ -623,13 +605,13 @@ async def sync_sector_data(
         stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
         await session.execute(stmt)
         await session.flush()
-    print(f'沪深300: {len(hs300_stocks)} 只')
+    logger.info(f'沪深300: {len(hs300_stocks)} 只')
 
     if progress_callback:
         await _call_callback(progress_callback, 2, 4, "正在获取上证50成分...")
 
     # 3. 同步上证50成分
-    print('正在获取上证50成分...')
+    logger.info('正在获取上证50成分...')
     rs = bs.query_sz50_stocks()
     sz50_stocks = []
     while (rs.error_code == '0') & rs.next():
@@ -650,13 +632,13 @@ async def sync_sector_data(
         stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
         await session.execute(stmt)
         await session.flush()
-    print(f'上证50: {len(sz50_stocks)} 只')
+    logger.info(f'上证50: {len(sz50_stocks)} 只')
 
     if progress_callback:
         await _call_callback(progress_callback, 3, 4, "正在获取中证500成分...")
 
     # 4. 同步中证500成分
-    print('正在获取中证500成分...')
+    logger.info('正在获取中证500成分...')
     rs = bs.query_zz500_stocks()
     zz500_stocks = []
     while (rs.error_code == '0') & rs.next():
@@ -677,12 +659,12 @@ async def sync_sector_data(
         stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
         await session.execute(stmt)
         await session.flush()
-    print(f'中证500: {len(zz500_stocks)} 只')
+    logger.info(f'中证500: {len(zz500_stocks)} 只')
 
     if progress_callback:
         await _call_callback(progress_callback, 4, 4, "板块数据同步完成")
 
-    print('板块数据同步完成')
+    logger.info('板块数据同步完成')
     return {
         'industries': len(unique_industries),
         'hs300': len(hs300_stocks),

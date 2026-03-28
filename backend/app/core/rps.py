@@ -3,6 +3,7 @@ backend/app/core/rps.py - RPS 策略模块
 负责：RPS计算、强势股筛选
 """
 import pandas as pd
+from app.utils.logging import sync_logger as logger
 from typing import List, Tuple, Dict, Optional
 
 from app.config import settings
@@ -55,7 +56,7 @@ def multi_period_rps(data: pd.DataFrame, periods: List[int] = None) -> dict:
     rps_dict = {}
     for period in periods:
         rps_dict[f'RPS{period}'] = calculate_rps(data, period)
-        print(f'已完成 RPS{period} 计算')
+        logger.info(f'已完成 RPS{period} 计算')
     return rps_dict
 
 

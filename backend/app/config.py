@@ -42,9 +42,10 @@ class Settings(BaseSettings):
     # 日志
     log_level: str = "INFO"
     log_dir: str = "logs"
-    log_file: str = "screener.log"
     log_max_bytes: int = 10485760
     log_backup_count: int = 5
+    log_sync_file: str = "sync.log"
+    log_access_file: str = "access.log"
 
     class Config:
         env_file = ".env"
@@ -96,9 +97,10 @@ class Settings(BaseSettings):
             stock_list_cache_days=sync.get("stock_list_cache_days", 7),
             log_level=logging_conf.get("level", "INFO"),
             log_dir=logging_conf.get("dir", "logs"),
-            log_file=logging_conf.get("file", "screener.log"),
             log_max_bytes=logging_conf.get("max_bytes", 10485760),
             log_backup_count=logging_conf.get("backup_count", 5),
+            log_sync_file=logging_conf.get("sync_file", "sync.log"),
+            log_access_file=logging_conf.get("access_file", "access.log"),
         )
 
     @property

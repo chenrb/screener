@@ -2,8 +2,6 @@
 export interface Stock {
   code: string;
   name: string | null;
-  industry: string | null;
-  industry_classification: string | null;
 }
 
 export interface StockList {

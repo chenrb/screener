@@ -49,8 +49,8 @@ export function RPSResults() {
     },
     {
       title: '行业',
-      dataIndex: 'industry',
-      key: 'industry',
+      dataIndex: 'sector_name',
+      key: 'sector_name',
       width: 150,
       ellipsis: true,
     },

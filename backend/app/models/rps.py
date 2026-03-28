@@ -9,7 +9,7 @@ class RPSResult(BaseModel):
     """RPS结果"""
     code: str
     name: Optional[str] = None
-    industry: Optional[str] = None
+    sector_name: Optional[str] = None
     rps10: Optional[float] = None
     rps20: Optional[float] = None
     rps50: Optional[float] = None

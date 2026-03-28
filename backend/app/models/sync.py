@@ -23,6 +23,12 @@ class SyncTaskRequest(BaseModel):
     max_workers: Optional[int] = 5
 
 
+class SingleStockSyncRequest(BaseModel):
+    """单只股票同步请求"""
+    start_date: Optional[str] = None
+    end_date: Optional[str] = None
+
+
 class TaskResponse(BaseModel):
     """任务响应"""
     task_id: str

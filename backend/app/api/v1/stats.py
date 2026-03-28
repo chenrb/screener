@@ -10,6 +10,7 @@ from app.core.models import (
     StockList as StockListModel,
     DailyQuote as DailyQuoteModel,
     SectorList as SectorListModel,
+    StockSector as StockSectorModel,
 )
 
 router = APIRouter()
@@ -46,17 +47,18 @@ async def get_stats_overview(session: AsyncSession = Depends(get_db_session)):
 
 @router.get("/industry-distribution")
 async def get_industry_distribution(session: AsyncSession = Depends(get_db_session)):
-    """获取行业分布"""
+    """获取行业分布（基于板块关联数据）"""
     query = (
-        select(StockListModel.industry, func.count().label("count"))
-        .group_by(StockListModel.industry)
+        select(SectorListModel.sector_name, func.count(StockSectorModel.id).label("count"))
+        .join(StockSectorModel, StockSectorModel.sector_code == SectorListModel.sector_code)
+        .group_by(SectorListModel.sector_name)
         .order_by(func.count().desc())
     )
     result = await session.execute(query)
     rows = result.all()
 
     distribution = [
-        {"industry": row.industry or "未分类", "count": row.count}
+        {"industry": row.sector_name or "未分类", "count": row.count}
         for row in rows
     ]
 

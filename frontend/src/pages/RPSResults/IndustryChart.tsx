@@ -16,7 +16,7 @@ export function IndustryChart({ stocks }: IndustryChartProps) {
     const industryCount: Record<string, number> = {};
 
     stocks.forEach((stock) => {
-      const industry = stock.industry || '未知';
+      const industry = stock.sector_name || '未知';
       industryCount[industry] = (industryCount[industry] || 0) + 1;
     });
 

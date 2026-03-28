@@ -9,7 +9,12 @@ from datetime import datetime
 from typing import Optional
 
 from app.core.database import get_db_session, engine
-from app.core.models import StockList as StockListModel, DailyQuote as DailyQuoteModel
+from app.core.models import (
+    StockList as StockListModel,
+    DailyQuote as DailyQuoteModel,
+    StockSector as StockSectorModel,
+    SectorList as SectorListModel,
+)
 from app.core.rps import multi_period_rps, filter_strong_stocks, get_rps_for_stock
 from app.models.rps import RPSResult, StrongStocksResponse, RPSRequest
 
@@ -81,6 +86,20 @@ async def get_strong_stocks(
     )
     stock_rows = {row.code: row for row in stocks_result.scalars().all()}
 
+    # Get sector info for strong codes (one sector per stock, pick first)
+    sector_result = await session.execute(
+        select(
+            StockSectorModel.code,
+            SectorListModel.sector_name,
+        )
+        .join(SectorListModel, StockSectorModel.sector_code == SectorListModel.sector_code)
+        .where(StockSectorModel.code.in_(strong_codes))
+    )
+    sector_map = {}
+    for row in sector_result.all():
+        if row.code not in sector_map:
+            sector_map[row.code] = row.sector_name
+
     results = []
     for code in strong_codes:
         row = stock_rows.get(code)
@@ -90,7 +109,7 @@ async def get_strong_stocks(
             RPSResult(
                 code=code,
                 name=row.name if row else "",
-                industry=row.industry if row else "",
+                sector_name=sector_map.get(code, ""),
                 rps10=rps_values.get("RPS10") if rps_values else None,
                 rps20=rps_values.get("RPS20") if rps_values else None,
                 rps50=rps_values.get("RPS50") if rps_values else None,

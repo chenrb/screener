@@ -16,7 +16,7 @@ export function Header() {
     >
       <StockOutlined style={{ fontSize: '24px', color: '#1890ff', marginRight: '12px' }} />
       <Title level={4} style={{ color: '#fff', margin: 0 }}>
-        A股RPS选股工具
+        A股选股工具
       </Title>
     </AntHeader>
   );

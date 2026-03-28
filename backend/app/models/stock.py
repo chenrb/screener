@@ -9,8 +9,6 @@ class Stock(BaseModel):
     """股票模型"""
     code: str
     name: Optional[str] = None
-    industry: Optional[str] = None
-    industry_classification: Optional[str] = None
 
 
 class StockList(BaseModel):

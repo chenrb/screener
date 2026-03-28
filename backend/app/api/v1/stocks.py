@@ -4,7 +4,6 @@ backend/app/api/v1/stocks.py - 股票数据API
 from fastapi import APIRouter, Query, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
-from typing import Optional
 
 from app.core.database import get_db_session
 from app.core.models import StockList as StockListModel, DailyQuote as DailyQuoteModel
@@ -17,17 +16,12 @@ router = APIRouter()
 async def get_stocks(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
-    industry: Optional[str] = Query(None),
     session: AsyncSession = Depends(get_db_session),
 ):
     """获取股票列表"""
     # Base query
     query = select(StockListModel)
     count_query = select(func.count()).select_from(StockListModel)
-
-    if industry:
-        query = query.where(StockListModel.industry.contains(industry))
-        count_query = count_query.where(StockListModel.industry.contains(industry))
 
     # Get total count
     total_result = await session.execute(count_query)
@@ -42,8 +36,6 @@ async def get_stocks(
         Stock(
             code=row.code,
             name=row.name or "",
-            industry=row.industry or "",
-            industry_classification=row.industry_classification or "",
         )
         for row in rows
     ]
@@ -65,8 +57,6 @@ async def get_stock(
     return Stock(
         code=row.code,
         name=row.name or "",
-        industry=row.industry or "",
-        industry_classification=row.industry_classification or "",
     )
 
 
@@ -128,7 +118,6 @@ async def search_stocks(
         {
             "code": row.code,
             "name": row.name or "",
-            "industry": row.industry or "",
         }
         for row in rows
     ]

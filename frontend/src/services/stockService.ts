@@ -4,14 +4,11 @@ import type { StockList, StockHistory } from '../types/stock';
 
 export const stockService = {
   // 获取股票列表
-  async getStocks(skip = 0, limit = 100, industry?: string): Promise<StockList> {
+  async getStocks(skip = 0, limit = 100): Promise<StockList> {
     const params = new URLSearchParams({
       skip: String(skip),
       limit: String(limit),
     });
-    if (industry) {
-      params.append('industry', industry);
-    }
     const response = await api.get<StockList>(`/stocks?${params}`);
     return response.data;
   },

@@ -9,13 +9,16 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.api.v1.router import api_router
-from app.utils.logging import logger
+from app.utils.logging import app_logger, LoggingMiddleware
 
 app = FastAPI(
-    title="A股RPS选股工具 API",
-    description="基于CANSLIM投资策略的强势股筛选API",
+    title="A股选股工具 API",
+    description="A股选股工具API",
     version="1.0.0",
 )
+
+# 请求日志中间件
+app.add_middleware(LoggingMiddleware)
 
 # CORS 配置
 app.add_middleware(
@@ -32,8 +35,8 @@ app.include_router(api_router, prefix="/api/v1")
 
 @app.on_event("startup")
 async def startup_event():
-    logger.info(f"服务启动: {settings.server_host}:{settings.server_port}")
-    logger.info(f"数据库: {settings.database_url}")
+    app_logger.info(f"服务启动: {settings.server_host}:{settings.server_port}")
+    app_logger.info(f"数据库: {settings.database_url}")
 
 
 @app.get("/")
@@ -53,7 +56,7 @@ static_dir = Path(__file__).parent.parent / "static"
 if static_dir.exists() and static_dir.is_dir():
     if (static_dir / "index.html").exists():
         app.mount("/", StaticFiles(directory=str(static_dir), html=True), name="static")
-        logger.info(f"静态文件已挂载: {static_dir}")
+        app_logger.info(f"静态文件已挂载: {static_dir}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from app.core.models import (
     DailyQuote as DailyQuoteModel,
 )
 from app.tasks.sync_manager import sync_manager
-from app.models.sync import SyncTaskRequest, TaskResponse, TaskStatus, SyncStatusResponse
+from app.models.sync import SyncTaskRequest, SingleStockSyncRequest, TaskResponse, TaskStatus, SyncStatusResponse
 
 router = APIRouter()
 
@@ -34,22 +34,53 @@ async def trigger_sync_daily_quotes(
     request: SyncTaskRequest,
 ):
     """触发日线数据同步"""
+    sd = request.start_date.replace('-', '') if request.start_date else None
+    ed = request.end_date.replace('-', '') if request.end_date else None
     task_id = sync_manager.create_task(
         "daily_quotes",
-        start_date=request.start_date,
-        end_date=request.end_date,
+        start_date=sd,
+        end_date=ed,
         force=request.force,
         max_workers=request.max_workers or 5,
     )
     background_tasks.add_task(
         sync_manager.run_sync_daily_quotes,
         task_id,
-        request.start_date,
-        request.end_date,
+        sd,
+        ed,
         request.force,
         request.max_workers or 5,
     )
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
+
+
+@router.post("/daily-quotes/{code}")
+async def sync_single_stock_quotes(
+    code: str,
+    request: SingleStockSyncRequest,
+    session: AsyncSession = Depends(get_db_session),
+):
+    """同步单只股票日线数据"""
+    from app.core.baostock import login, logout, sync_single_stock
+    from fastapi import HTTPException
+
+    # Validate stock exists
+    stock = await session.get(StockListModel, code)
+    if stock is None:
+        raise HTTPException(status_code=404, detail=f"股票 {code} 不存在")
+
+    login()
+    try:
+        sd = request.start_date.replace('-', '') if request.start_date else None
+        ed = request.end_date.replace('-', '') if request.end_date else None
+        result = await sync_single_stock(session, code, sd, ed)
+        await session.commit()
+        return result
+    except Exception as e:
+        await session.rollback()
+        raise e
+    finally:
+        logout()
 
 
 @router.post("/sectors", response_model=TaskResponse)
