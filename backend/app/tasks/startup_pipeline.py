@@ -1,6 +1,6 @@
 """
 backend/app/tasks/startup_pipeline.py - 启动流水线
-启动时异步执行：检查交易日 → 延时调度 → 同步数据 → 计算 RPS
+启动时异步执行：检查交易日 → 延时调度 → 同步数据 → 计算 RPS/RSI
 """
 import asyncio
 from datetime import datetime
@@ -9,6 +9,7 @@ from app.utils.logging import app_logger, sync_logger as logger
 from app.core.database import async_session_factory
 from app.core.baostock import login, logout, get_trade_calendar, sync_stock_list, incremental_update, sync_sector_data
 from app.core.rps import calculate_and_save_rps
+from app.core.rsi import calculate_and_save_rsi
 
 
 def _is_trade_day(date_str: str) -> bool:
@@ -78,17 +79,32 @@ async def _run_pipeline():
             logger.error(f'[Pipeline] Step 4 失败: {e}')
             await session.rollback()
 
+        # Step 5: Calculate and save RSI
+        logger.info('[Pipeline] Step 5: 计算 RSI')
+        try:
+            await calculate_and_save_rsi(session)
+            await session.commit()
+        except Exception as e:
+            logger.error(f'[Pipeline] Step 5 失败: {e}')
+            await session.rollback()
+
     logger.info('启动流水线执行完成')
 
 
 async def _run_rps_only():
-    """仅计算 RPS（数据已同步但 RPS 未算的情况）"""
+    """仅计算 RPS + RSI（数据已同步但指标未算的情况）"""
     async with async_session_factory() as session:
         try:
             await calculate_and_save_rps(session)
             await session.commit()
         except Exception as e:
             logger.error(f'RPS 计算失败: {e}')
+            await session.rollback()
+        try:
+            await calculate_and_save_rsi(session)
+            await session.commit()
+        except Exception as e:
+            logger.error(f'RSI 计算失败: {e}')
             await session.rollback()
 
 
