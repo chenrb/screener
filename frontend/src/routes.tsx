@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { AppLayout } from './components/Layout';
 import { RPSResults } from './pages/RPSResults';
+import { RSISignals } from './pages/RSISignals';
 import { SyncStatus } from './pages/SyncStatus';
 import { SyncControl } from './pages/SyncControl';
 
@@ -16,6 +17,10 @@ export const router = createBrowserRouter([
       {
         path: 'rps',
         element: <RPSResults />,
+      },
+      {
+        path: 'rsi',
+        element: <RSISignals />,
       },
       {
         path: 'sync-status',

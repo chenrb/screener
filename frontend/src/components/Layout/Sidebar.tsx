@@ -1,6 +1,7 @@
 import { Menu } from 'antd';
 import {
   StockOutlined,
+  LineChartOutlined,
   SyncOutlined,
   ControlOutlined,
 } from '@ant-design/icons';
@@ -11,6 +12,11 @@ const menuItems = [
     key: '/rps',
     icon: <StockOutlined />,
     label: 'RPS筛选',
+  },
+  {
+    key: '/rsi',
+    icon: <LineChartOutlined />,
+    label: 'RSI信号',
   },
   {
     key: '/sync-status',
