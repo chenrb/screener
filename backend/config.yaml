@@ -42,3 +42,10 @@ logging:
   backup_count: 5
   sync_file: "sync.log"
   access_file: "access.log"
+
+# RSI 配置
+rsi:
+  periods: [6, 14]
+  oversold_threshold: 20
+  overbought_threshold: 80
+  midline: 50

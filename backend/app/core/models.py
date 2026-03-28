@@ -88,3 +88,17 @@ class RpsDaily(Base):
     rps50: Mapped[float | None] = mapped_column(Numeric(6, 2))
     rps120: Mapped[float | None] = mapped_column(Numeric(6, 2))
     rps250: Mapped[float | None] = mapped_column(Numeric(6, 2))
+
+
+class RsiDaily(Base):
+    __tablename__ = "rsi_daily"
+    __table_args__ = (
+        UniqueConstraint("code", "trade_date", name="uq_rsi_daily_code_date"),
+        Index("idx_rsi_daily_date", "trade_date"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(10))
+    trade_date: Mapped[date] = mapped_column(Date)
+    rsi6: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    rsi14: Mapped[float | None] = mapped_column(Numeric(6, 2))

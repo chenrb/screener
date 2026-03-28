@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     rps_threshold_20: float = 20.0
     rps_threshold_10: float = 10.0
 
+    # RSI
+    rsi_periods: List[int] = [6, 14]
+    rsi_oversold_threshold: float = 20.0
+    rsi_overbought_threshold: float = 80.0
+    rsi_midline: float = 50.0
+
     # 同步
     stock_list_cache_days: int = 7
 
@@ -74,6 +80,7 @@ class Settings(BaseSettings):
         cors = data.get("cors", {})
         baostock = data.get("baostock", {})
         rps = data.get("rps", {})
+        rsi = data.get("rsi", {})
         sync = data.get("sync", {})
         logging_conf = data.get("logging", {})
 
@@ -94,6 +101,10 @@ class Settings(BaseSettings):
             rps_threshold_50=thresholds.get("rps50", 50.0),
             rps_threshold_20=thresholds.get("rps20", 20.0),
             rps_threshold_10=thresholds.get("rps10", 10.0),
+            rsi_periods=rsi.get("periods", [6, 14]),
+            rsi_oversold_threshold=rsi.get("oversold_threshold", 20.0),
+            rsi_overbought_threshold=rsi.get("overbought_threshold", 80.0),
+            rsi_midline=rsi.get("midline", 50.0),
             stock_list_cache_days=sync.get("stock_list_cache_days", 7),
             log_level=logging_conf.get("level", "INFO"),
             log_dir=logging_conf.get("dir", "logs"),
