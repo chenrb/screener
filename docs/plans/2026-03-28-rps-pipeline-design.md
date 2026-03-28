@@ -10,6 +10,16 @@
 
 启动时后台跑一条流水线，不阻塞 API 服务。无需引入额外依赖（无 APScheduler/Celery）。
 
+### 执行时机规则
+
+baostock 数据每日 17:30 后更新，因此流水线安排在 **当天 19:00 之后** 执行：
+
+1. **判断是否交易日**：查询数据库 `daily_quotes` 最新日期，若已等于或晚于今天则跳过（今天非交易日或已执行）
+2. **判断当前时间**：
+   - 当前 >= 19:00 → 立即执行流水线
+   - 当前 < 19:00 → 用 `asyncio.create_task(delay_until_19pm())` 延迟到 19:00 执行
+3. **非交易日**：不执行同步和计算，但启动时仍检查是否欠算历史数据（rps_daily 落后于 daily_quotes）
+
 ## 1. 新增数据库表
 
 ```sql
@@ -37,6 +47,17 @@ FastAPI startup
   └─ asyncio.create_task(startup_pipeline())
         │
         ▼
+  检查：daily_quotes 最新日期是否已是今天？
+        │
+        ├─ 是 → 说明今天已执行或非交易日，跳过同步，仅检查是否欠算 RPS
+        │
+        └─ 否 → 检查当前时间
+              │
+              ├─ >= 19:00 → 立即执行同步流水线
+              │
+              └─ < 19:00 → asyncio.sleep 到 19:00 后执行
+                    │
+                    ▼
   Step 1: sync_stock_list()          # 增量同步股票列表（幂等）
         ▼
   Step 2: incremental_update()       # 补全日线数据，start_date=20251201
@@ -51,9 +72,12 @@ FastAPI startup
 ```
 
 关键点：
+- **交易日判断**：查 daily_quotes 最新日期，若等于今天则跳过（已同步或非交易日）
+- **19:00 时间窗口**：baostock 数据 17:30 更新，留 1.5 小时余量到 19:00
 - 每步 try/catch，某步失败不阻塞后续步骤
 - Step 4 启动前检查 rps_daily 最新日期是否等于 daily_quotes 最新日期，相等则跳过
 - asyncio.create_task() 不阻塞服务启动
+- 即使跳过同步，仍检查是否欠算历史 RPS
 
 ## 3. RPS 计算与持久化
 
