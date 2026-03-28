@@ -30,3 +30,28 @@ class RPSRequest(BaseModel):
     end_date: Optional[str] = None
     rps250_threshold: float = 90.0
     rps120_threshold: float = 90.0
+
+
+class RPSHistoryPoint(BaseModel):
+    """单个 RPS 历史数据点"""
+    trade_date: str
+    rps10: Optional[float] = None
+    rps20: Optional[float] = None
+    rps50: Optional[float] = None
+    rps120: Optional[float] = None
+    rps250: Optional[float] = None
+
+
+class RPSHistoryResponse(BaseModel):
+    """RPS 历史查询响应"""
+    code: str
+    count: int
+    history: List[RPSHistoryPoint]
+
+
+class RPSStatusResponse(BaseModel):
+    """RPS 计算状态"""
+    latest_rps_date: Optional[str] = None
+    latest_quotes_date: Optional[str] = None
+    total_rps_records: int = 0
+    need_recalculate: bool = False

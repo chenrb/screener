@@ -38,6 +38,11 @@ async def startup_event():
     app_logger.info(f"服务启动: {settings.server_host}:{settings.server_port}")
     app_logger.info(f"数据库: {settings.database_url}")
 
+    # 启动异步流水线（不阻塞服务）
+    import asyncio
+    from app.tasks.startup_pipeline import startup_pipeline
+    asyncio.create_task(startup_pipeline())
+
 
 @app.get("/")
 async def root():

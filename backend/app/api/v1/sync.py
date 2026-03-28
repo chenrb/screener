@@ -51,7 +51,26 @@ async def trigger_sync_daily_quotes(
         request.force,
         request.max_workers or 5,
     )
+    # After sync completes, auto-calculate RPS
+    background_tasks.add_task(_auto_calculate_rps)
     return TaskResponse(task_id=task_id, status=TaskStatus.PENDING)
+
+
+async def _auto_calculate_rps():
+    """手动同步后自动计算 RPS"""
+    from app.core.database import async_session_factory
+    from app.core.rps import calculate_and_save_rps
+    from app.utils.logging import sync_logger as logger
+
+    logger.info('手动同步完成，开始自动计算 RPS')
+    async with async_session_factory() as session:
+        try:
+            await calculate_and_save_rps(session)
+            await session.commit()
+            logger.info('自动 RPS 计算完成')
+        except Exception as e:
+            logger.error(f'自动 RPS 计算失败: {e}')
+            await session.rollback()
 
 
 @router.post("/daily-quotes/{code}")

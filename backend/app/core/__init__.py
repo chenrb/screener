@@ -13,5 +13,6 @@ from app.core.rps import (
     calculate_rps,
     multi_period_rps,
     filter_strong_stocks,
-    get_rps_for_stock
+    get_rps_for_stock,
+    calculate_and_save_rps,
 )

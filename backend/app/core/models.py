@@ -71,3 +71,20 @@ class StockSector(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(10))
     sector_code: Mapped[str] = mapped_column(String(20))
+
+
+class RpsDaily(Base):
+    __tablename__ = "rps_daily"
+    __table_args__ = (
+        UniqueConstraint("code", "trade_date", name="uq_rps_daily_code_date"),
+        Index("idx_rps_daily_date", "trade_date"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(10))
+    trade_date: Mapped[date] = mapped_column(Date)
+    rps10: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    rps20: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    rps50: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    rps120: Mapped[float | None] = mapped_column(Numeric(6, 2))
+    rps250: Mapped[float | None] = mapped_column(Numeric(6, 2))

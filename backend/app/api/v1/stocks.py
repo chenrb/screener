@@ -63,19 +63,17 @@ async def get_stock(
 @router.get("/{code}/history", response_model=StockHistory)
 async def get_stock_history(
     code: str,
-    start_date: str = Query(..., pattern=r"^\d{8}$"),
-    end_date: str = Query(..., pattern=r"^\d{8}$"),
+    start_date: str = Query(..., pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+    end_date: str = Query(..., pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
     session: AsyncSession = Depends(get_db_session),
 ):
     """获取股票历史行情"""
     from datetime import date as date_type
 
-    start_dt = date_type(
-        int(start_date[:4]), int(start_date[4:6]), int(start_date[6:8])
-    )
-    end_dt = date_type(
-        int(end_date[:4]), int(end_date[4:6]), int(end_date[6:8])
-    )
+    sd = start_date.replace('-', '')
+    ed = end_date.replace('-', '')
+    start_dt = date_type(int(sd[:4]), int(sd[4:6]), int(sd[6:8]))
+    end_dt = date_type(int(ed[:4]), int(ed[4:6]), int(ed[6:8]))
 
     query = (
         select(DailyQuoteModel.trade_date, DailyQuoteModel.close)
