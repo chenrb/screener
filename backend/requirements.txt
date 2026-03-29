@@ -23,8 +23,5 @@ lxml==6.0.2
 beautifulsoup4==4.14.3
 tqdm==4.67.3
 
-# WebSocket
-websockets==16.0
-
 # Configuration
 pyyaml==6.0.3

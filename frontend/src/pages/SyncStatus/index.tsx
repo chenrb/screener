@@ -1,15 +1,13 @@
-import { useEffect } from 'react';
-import { Card, Table, Progress, Tag, Typography, Row, Col, Statistic, Badge } from 'antd';
+import { Card, Table, Progress, Tag, Typography, Row, Col, Statistic } from 'antd';
 import {
   CheckCircleOutlined,
   SyncOutlined,
   CloseCircleOutlined,
   ClockCircleOutlined,
 } from '@ant-design/icons';
-import { useSyncProgress } from '../../hooks/useWebSocket';
 import { syncService } from '../../services/syncService';
 import { useRequest } from 'ahooks';
-import type { ProgressMessage } from '../../types/sync';
+import type { TaskDetail } from '../../types/sync';
 
 const { Title } = Typography;
 
@@ -21,22 +19,17 @@ const statusConfig = {
 };
 
 export function SyncStatus() {
-  const { progress, isConnected } = useSyncProgress();
-
   const { data: syncStatus } = useRequest(
     () => syncService.getSyncStatus(),
     { pollingInterval: 5000 }
   );
 
-  const { data: history, refresh: refreshHistory } = useRequest(
-    () => syncService.getSyncHistory()
+  const { data: history } = useRequest(
+    () => syncService.getSyncHistory(),
+    { pollingInterval: 3000 }
   );
 
-  useEffect(() => {
-    refreshHistory();
-  }, [progress, refreshHistory]);
-
-  const progressArray = Array.from(progress.values());
+  const tasks: TaskDetail[] = history?.history || [];
 
   const columns = [
     {
@@ -71,7 +64,7 @@ export function SyncStatus() {
       dataIndex: 'progress',
       key: 'progress',
       width: 200,
-      render: (_: number, record: ProgressMessage) => (
+      render: (_: number, record: TaskDetail) => (
         <Progress
           percent={record.progress}
           status={
@@ -97,33 +90,21 @@ export function SyncStatus() {
     <div>
       <Title level={4}>同步状态监控</Title>
 
-      {/* WebSocket 连接状态 */}
       <Card style={{ marginBottom: 16 }}>
         <Row gutter={16}>
-          <Col span={6}>
-            <Statistic
-              title="WebSocket 连接"
-              value={isConnected ? '已连接' : '已断开'}
-              prefix={
-                <Badge
-                  status={isConnected ? 'success' : 'error'}
-                />
-              }
-            />
-          </Col>
-          <Col span={6}>
+          <Col span={8}>
             <Statistic
               title="股票数量"
               value={syncStatus?.stocks_count || 0}
             />
           </Col>
-          <Col span={6}>
+          <Col span={8}>
             <Statistic
               title="行情记录数"
               value={syncStatus?.quotes_count || 0}
             />
           </Col>
-          <Col span={6}>
+          <Col span={8}>
             <Statistic
               title="最新交易日"
               value={syncStatus?.latest_trade_date || '-'}
@@ -132,28 +113,10 @@ export function SyncStatus() {
         </Row>
       </Card>
 
-      {/* 当前任务 */}
-      <Card title="当前任务" style={{ marginBottom: 16 }}>
-        {progressArray.length === 0 ? (
-          <div style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-            暂无运行中的任务
-          </div>
-        ) : (
-          <Table
-            columns={columns}
-            dataSource={progressArray}
-            rowKey="task_id"
-            pagination={false}
-            size="small"
-          />
-        )}
-      </Card>
-
-      {/* 历史记录 */}
       <Card title="同步历史">
         <Table
           columns={columns}
-          dataSource={history?.history || []}
+          dataSource={tasks}
           rowKey="task_id"
           pagination={{ pageSize: 10 }}
           size="small"

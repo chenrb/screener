@@ -1,12 +1,11 @@
 """
 backend/app/tasks/sync_manager.py - 异步任务管理器
-负责：任务创建、状态跟踪、WebSocket进度推送
+负责：任务创建、状态跟踪
 """
 import asyncio
 from datetime import datetime
 from typing import Dict, List, Optional, Callable
 from dataclasses import dataclass, field
-from fastapi import WebSocket
 
 from app.models.sync import TaskStatus
 from app.core.database import async_session_factory
@@ -31,29 +30,7 @@ class SyncTaskManager:
 
     def __init__(self):
         self.tasks: Dict[str, TaskDetail] = {}
-        self.active_connections: List[WebSocket] = []
         self._cancel_flags: Dict[str, bool] = {}
-
-    # ==================== WebSocket 管理 ====================
-
-    async def connect(self, websocket: WebSocket):
-        """接受WebSocket连接"""
-        await websocket.accept()
-        self.active_connections.append(websocket)
-
-    def disconnect(self, websocket: WebSocket):
-        """断开WebSocket连接"""
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def broadcast_progress(self, message: dict):
-        """广播进度消息到所有连接的客户端"""
-        for connection in self.active_connections[:]:  # 使用切片避免迭代时修改
-            try:
-                await connection.send_json(message)
-            except Exception:
-                # 连接已断开，移除它
-                self.active_connections.remove(connection)
 
     # ==================== 任务管理 ====================
 
@@ -96,21 +73,11 @@ class SyncTaskManager:
         message: str,
         **extra
     ):
-        """更新任务进度并广播"""
+        """更新任务进度"""
         task = self.tasks.get(task_id)
         if task:
             task.progress = progress
             task.message = message
-
-            await self.broadcast_progress({
-                "task_id": task_id,
-                "task_type": task.task_type,
-                "status": task.status.value,
-                "progress": progress,
-                "message": message,
-                "timestamp": datetime.now().isoformat(),
-                **extra
-            })
 
     async def set_task_running(self, task_id: str):
         """设置任务为运行中"""

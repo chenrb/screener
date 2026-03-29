@@ -45,14 +45,13 @@ cd frontend && npm install
 - 所有写入操作使用 MySQL `ON DUPLICATE KEY UPDATE` 保证幂等性
 - baostock API 调用通过 `threading.Lock` 保证线程安全
 - 启动时自动运行 pipeline：检查交易日 → 同步数据 → 计算 RPS → 计算 RSI
-- WebSocket 端点 `/api/v1/ws/sync-progress` 实时推送同步进度
 
 **前端关键模式：**
 
 - Vite 构建输出到 `../backend/static`，生产环境由后端服务静态文件
-- 开发模式 Vite proxy：`/api` → `http://localhost:8000`，`/ws` → `ws://localhost:8000`
+- 开发模式 Vite proxy：`/api` → `http://localhost:8000`
 - API 服务层统一使用 Axios 实例（baseURL `/api/v1`）
-- 自定义 hooks：`useRPSData`、`useRSIData`、`useWebSocket` 封装数据获取和 WebSocket 连接
+- 自定义 hooks：`useRPSData`、`useRSIData` 封装数据获取
 
 ## API 路由
 
@@ -63,10 +62,9 @@ cd frontend && npm install
 | `/stocks` | `stocks.py` | 列表、详情、历史、搜索 |
 | `/rps` | `rps.py` | 计算RPS、强势股筛选、个股历史 |
 | `/rsi` | `rsi.py` | RSI信号列表、个股历史 |
-| `/sync` | `sync.py` | 触发同步（股票列表/行情/板块）、任务状态、取消 |
+| `/sync` | `sync.py` | 触发同步（股票列表/行情/板块）、任务状态、历史、取消 |
 | `/sectors` | `sectors.py` | 行业列表、板块成分股 |
 | `/stats` | `stats.py` | 总览统计、行业分布 |
-| `/ws/sync-progress` | `router.py` | WebSocket 实时进度推送 |
 
 ## Database Schema (MySQL, Alembic 管理)
 

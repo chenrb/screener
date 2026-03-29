@@ -1,7 +1,7 @@
 """
 backend/app/api/v1/sync.py - 同步任务API
 """
-from fastapi import APIRouter, BackgroundTasks, Query, WebSocket, WebSocketDisconnect, Depends
+from fastapi import APIRouter, BackgroundTasks, Query, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from datetime import datetime
@@ -182,20 +182,3 @@ async def cancel_task(task_id: str):
         return {"task_id": task_id, "message": "取消请求已发送"}
     return {"task_id": task_id, "message": "任务不存在"}
 
-
-# WebSocket 端点在 router.py 中单独定义
-# 这里提供 WebSocket 处理函数
-async def websocket_progress(websocket: WebSocket):
-    """WebSocket 进度推送"""
-    await sync_manager.connect(websocket)
-    try:
-        while True:
-            data = await websocket.receive_json()
-            if data.get("action") == "cancel":
-                task_id = data.get("task_id")
-                if task_id:
-                    sync_manager.cancel_task(task_id)
-            elif data.get("action") == "ping":
-                await websocket.send_json({"action": "pong"})
-    except WebSocketDisconnect:
-        sync_manager.disconnect(websocket)

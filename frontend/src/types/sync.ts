@@ -30,14 +30,3 @@ export interface SyncStatus {
   latest_trade_date: string | null;
   last_sync_date: string | null;
 }
-
-export interface ProgressMessage {
-  task_id: string;
-  task_type?: string;
-  status: TaskStatus;
-  progress: number;
-  message: string;
-  timestamp?: string;
-  completed?: number;
-  total?: number;
-}
