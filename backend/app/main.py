@@ -5,6 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
@@ -15,6 +16,7 @@ app = FastAPI(
     title="A股选股工具 API",
     description="A股选股工具API",
     version="1.0.0",
+    docs_url=None,  # 禁用默认 /docs，使用本地静态资源的自定义版本
 )
 
 # 请求日志中间件
@@ -56,7 +58,23 @@ async def health_check():
     return {"status": "healthy"}
 
 
-# 挂载静态文件（生产环境）
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    """自定义 Swagger UI，使用本地静态资源"""
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=f"{app.title} - Swagger UI",
+        swagger_js_url="/static/swagger-ui/swagger-ui-bundle.js",
+        swagger_css_url="/static/swagger-ui/swagger-ui.css",
+    )
+
+
+# 挂载 swagger-ui 静态资源（开发/生产均需要）
+swagger_ui_dir = Path(__file__).parent.parent / "static" / "swagger-ui"
+if swagger_ui_dir.exists():
+    app.mount("/static/swagger-ui", StaticFiles(directory=str(swagger_ui_dir)), name="swagger-ui")
+
+# 挂载前端静态文件（生产环境）
 static_dir = Path(__file__).parent.parent / "static"
 if static_dir.exists() and static_dir.is_dir():
     if (static_dir / "index.html").exists():

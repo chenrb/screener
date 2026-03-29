@@ -118,7 +118,7 @@ async def startup_pipeline():
        当前时间 < 19:00 → sleep 到 19:00 后执行
     """
     from sqlalchemy import select, func
-    from app.core.models import DailyQuote as DailyQuoteModel, RpsDaily as RpsDailyModel
+    from app.core.models import DailyQuote as DailyQuoteModel, RpsDaily as RpsDailyModel, RsiDaily as RsiDailyModel
 
     app_logger.info('启动流水线: 检查数据状态...')
 
@@ -135,6 +135,12 @@ async def startup_pipeline():
         )
         rps_latest = rps_result.scalar()
 
+        # Check rsi_daily latest date
+        rsi_result = await session.execute(
+            select(func.max(RsiDailyModel.trade_date))
+        )
+        rsi_latest = rsi_result.scalar()
+
     today = datetime.now().date()
     today_str = today.strftime('%Y%m%d')
 
@@ -145,13 +151,17 @@ async def startup_pipeline():
     finally:
         logout()
 
-    app_logger.info(f'数据状态: daily_quotes 最新={quotes_latest}, rps_daily 最新={rps_latest}, 今天={today} ({"交易日" if is_trade_day else "非交易日"})')
+    app_logger.info(f'数据状态: daily_quotes 最新={quotes_latest}, rps_daily 最新={rps_latest}, rsi_daily 最新={rsi_latest}, 今天={today} ({"交易日" if is_trade_day else "非交易日"})')
 
-    # 非交易日：无新数据，只检查 RPS 是否欠算
+    # 判断 RPS 和 RSI 是否都已最新
+    rps_up_to_date = rps_latest and quotes_latest and rps_latest >= quotes_latest
+    rsi_up_to_date = rsi_latest and quotes_latest and rsi_latest >= quotes_latest
+
+    # 非交易日：无新数据，只检查 RPS/RSI 是否欠算
     if not is_trade_day:
-        app_logger.info('今天非交易日，无新数据，检查 RPS 是否欠算')
-        if rps_latest and quotes_latest and rps_latest >= quotes_latest:
-            app_logger.info('RPS 也已是最新，无需执行')
+        app_logger.info('今天非交易日，无新数据，检查 RPS/RSI 是否欠算')
+        if rps_up_to_date and rsi_up_to_date:
+            app_logger.info('RPS 和 RSI 均已是最新，无需执行')
             return
         if quotes_latest:
             await _run_rps_only()
@@ -161,11 +171,11 @@ async def startup_pipeline():
 
     # 交易日 — 检查 quotes 是否已同步到今天
     if quotes_latest and quotes_latest >= today:
-        app_logger.info('daily_quotes 已是最新，检查 RPS 是否欠算')
-        if rps_latest and rps_latest >= quotes_latest:
-            app_logger.info('RPS 也已是最新，无需执行')
+        app_logger.info('daily_quotes 已是最新，检查 RPS/RSI 是否欠算')
+        if rps_up_to_date and rsi_up_to_date:
+            app_logger.info('RPS 和 RSI 均已是最新，无需执行')
             return
-        # Quotes up to date but RPS lagging — run RPS calc only
+        # Quotes up to date but RPS/RSI lagging — run calc only
         await _run_rps_only()
         return
 
