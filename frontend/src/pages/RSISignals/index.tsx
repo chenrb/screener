@@ -15,11 +15,18 @@ import {
   Tag,
 } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { useRSIData } from '../../hooks/useRSIData';
+import { rsiService } from '../../services/rsiService';
 import type { RSISignalResult } from '../../types/rsi';
 import { IndustryChart } from './IndustryChart';
 
 const { Title } = Typography;
+
+function fmtDate(d: string | null | undefined) {
+  if (!d || d.length !== 8) return d || '-';
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+}
 
 const SIGNAL_OPTIONS = [
   { value: 'all', label: '全部信号' },
@@ -54,8 +61,21 @@ export function RSISignals() {
   const [signalType, setSignalType] = useState('all');
   const [above50, setAbove50] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>();
+  const [defaultDate, setDefaultDate] = useState<string>();
 
   const { data, loading, error, fetchSignals } = useRSIData();
+
+  // 加载最新交易日作为默认日期
+  useEffect(() => {
+    rsiService.getStatus().then(status => {
+      if (status.latest_rsi_date) {
+        const d = status.latest_rsi_date;
+        const formatted = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+        setDefaultDate(formatted);
+        setSelectedDate(formatted);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     fetchSignals({
@@ -154,8 +174,9 @@ export function RSISignals() {
           <Col span={6}>
             <DatePicker
               placeholder="选择日期"
+              defaultValue={defaultDate ? dayjs(defaultDate) : undefined}
               onChange={(_, dateString) =>
-                setSelectedDate(dateString as string)
+                setSelectedDate(dateString as string || undefined)
               }
               style={{ width: '100%' }}
             />
@@ -180,7 +201,7 @@ export function RSISignals() {
               <Statistic title="信号数量" value={data.count} />
             </Col>
             <Col span={6}>
-              <Statistic title="筛选日期" value={data.date} />
+              <Statistic title="筛选日期" value={fmtDate(data.date)} />
             </Col>
             <Col span={6}>
               <Statistic

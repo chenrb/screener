@@ -62,11 +62,15 @@ async def get_strong_stocks(
 
     示例: `/rps/strong-stocks?rps250_threshold=90&rps120_threshold=90&rps50_threshold=80`
     """
-    # Determine target date
+    # Determine target date: find the most recent trading day <= requested date
     if date:
         target_date = _parse_date(date)
+        result = await session.execute(
+            select(func.max(RpsDailyModel.trade_date))
+            .where(RpsDailyModel.trade_date <= target_date)
+        )
+        target_date = result.scalar()
     else:
-        # Get latest date from rps_daily
         result = await session.execute(
             select(func.max(RpsDailyModel.trade_date))
         )

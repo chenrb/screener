@@ -46,12 +46,6 @@ async def startup_event():
     asyncio.create_task(startup_pipeline())
 
 
-@app.get("/")
-async def root():
-    """根路径"""
-    return {"message": "A股RPS选股工具 API", "version": "1.0.0"}
-
-
 @app.get("/health")
 async def health_check():
     """健康检查"""

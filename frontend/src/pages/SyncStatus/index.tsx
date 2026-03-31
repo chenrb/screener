@@ -1,4 +1,4 @@
-import { Card, Table, Progress, Tag, Typography, Row, Col, Statistic } from 'antd';
+import { Card, Table, Progress, Tag, Typography, Row, Col, Statistic, Spin } from 'antd';
 import {
   CheckCircleOutlined,
   SyncOutlined,
@@ -11,6 +11,11 @@ import type { TaskDetail } from '../../types/sync';
 
 const { Title } = Typography;
 
+function fmtDate(d: string | null | undefined) {
+  if (!d || d.length !== 8) return d || '-';
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+}
+
 const statusConfig = {
   pending: { color: 'default', icon: <ClockCircleOutlined />, text: '等待中' },
   running: { color: 'processing', icon: <SyncOutlined spin />, text: '运行中' },
@@ -19,12 +24,12 @@ const statusConfig = {
 };
 
 export function SyncStatus() {
-  const { data: syncStatus } = useRequest(
+  const { data: syncStatus, loading: statusLoading } = useRequest(
     () => syncService.getSyncStatus(),
     { pollingInterval: 5000 }
   );
 
-  const { data: history } = useRequest(
+  const { data: history, loading: historyLoading } = useRequest(
     () => syncService.getSyncHistory(),
     { pollingInterval: 3000 }
   );
@@ -90,34 +95,37 @@ export function SyncStatus() {
     <div>
       <Title level={4}>同步状态监控</Title>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16}>
-          <Col span={8}>
-            <Statistic
-              title="股票数量"
-              value={syncStatus?.stocks_count || 0}
-            />
-          </Col>
-          <Col span={8}>
-            <Statistic
-              title="行情记录数"
-              value={syncStatus?.quotes_count || 0}
-            />
-          </Col>
-          <Col span={8}>
-            <Statistic
-              title="最新交易日"
-              value={syncStatus?.latest_trade_date || '-'}
-            />
-          </Col>
-        </Row>
-      </Card>
+      <Spin spinning={statusLoading}>
+        <Card style={{ marginBottom: 16 }}>
+          <Row gutter={16}>
+            <Col span={8}>
+              <Statistic
+                title="股票数量"
+                value={syncStatus?.stocks_count || 0}
+              />
+            </Col>
+            <Col span={8}>
+              <Statistic
+                title="行情记录数"
+                value={syncStatus?.quotes_count || 0}
+              />
+            </Col>
+            <Col span={8}>
+              <Statistic
+                title="最新交易日"
+                value={fmtDate(syncStatus?.latest_trade_date)}
+              />
+            </Col>
+          </Row>
+        </Card>
+      </Spin>
 
       <Card title="同步历史">
         <Table
           columns={columns}
           dataSource={tasks}
           rowKey="task_id"
+          loading={historyLoading}
           pagination={{ pageSize: 10 }}
           size="small"
         />

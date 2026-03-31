@@ -36,9 +36,14 @@ async def get_rsi_signals(
     date: Optional[str] = Query(None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
     session: AsyncSession = Depends(get_db_session),
 ):
-    # Determine target date
+    # Determine target date: find the most recent trading day <= requested date
     if date:
         target_date = _parse_date(date)
+        result = await session.execute(
+            select(func.max(RsiDailyModel.trade_date))
+            .where(RsiDailyModel.trade_date <= target_date)
+        )
+        target_date = result.scalar()
     else:
         result = await session.execute(
             select(func.max(RsiDailyModel.trade_date))

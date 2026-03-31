@@ -7,7 +7,7 @@ import pandas as pd
 import time
 import threading
 from datetime import datetime, timedelta, date
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor, as_completed
 from typing import List, Callable, Optional, Awaitable
 import asyncio
 import inspect
@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.models import StockList, DailyQuote, StockSyncStatus, SectorList, StockSector
 from app.utils.logging import sync_logger as logger
-from app.core.database import engine
+from app.core.database import engine, async_session_factory
 
 
 async def _call_callback(callback, *args):
@@ -49,6 +49,14 @@ def logout():
     """登出 baostock"""
     bs.logout()
     logger.info('baostock 已登出')
+
+
+def _worker_init():
+    """ProcessPoolExecutor worker 初始化：建立独立的 baostock 连接"""
+    bs.logout()  # 关闭 fork 继承的连接（无连接时为 no-op）
+    lg = bs.login()
+    if lg.error_code != '0':
+        raise RuntimeError(f'Worker baostock 登录失败: {lg.error_msg}')
 
 
 # ==================== 交易日历 ====================
@@ -359,14 +367,18 @@ async def incremental_update(
     progress_callback: Callable = None
 ) -> bool:
     """
-    增量更新数据（逐只股票同步：拉取一条，入库一条）
+    增量更新数据（多进程并发拉取，逐只入库并提交）
+
+    使用 ProcessPoolExecutor 实现真正的并发：
+    - 每个 worker 进程独立登录 baostock，避免线程安全问题
+    - 每只股票数据拉取后立即独立 commit，确保数据实时可见
 
     参数:
-        session: AsyncSession 数据库会话
+        session: AsyncSession 数据库会话（用于初始查询）
         end_date: 结束日期，默认为今天
         force_full: 是否强制全量更新
         start_date_default: 全量更新的起始日期
-        max_workers: 并发数
+        max_workers: 并发进程数
         progress_callback: 进度回调函数
 
     返回:
@@ -406,15 +418,15 @@ async def incremental_update(
         return False
 
     total = len(code_start_dates)
-    logger.info(f'需更新 {total} 只股票的数据')
+    logger.info(f'需更新 {total} 只股票的数据，并发进程数: {max_workers}')
 
-    # 用线程池并发拉取，逐个完成立即入库
+    # 多进程并发拉取，逐只完成立即入库并提交
     completed = 0
     success_count = 0
     fail_count = 0
     total_records = 0
 
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+    with ProcessPoolExecutor(max_workers=max_workers, initializer=_worker_init) as executor:
         futures = {
             executor.submit(fetch_stock_history, code, sd, end_date): code
             for code, sd in code_start_dates.items()
@@ -427,7 +439,10 @@ async def incremental_update(
             try:
                 df = future.result()
                 if not df.empty:
-                    count = await _save_stock_data(session, code, df, end_date)
+                    # 每只股票独立事务写入并提交
+                    async with async_session_factory() as stock_session:
+                        count = await _save_stock_data(stock_session, code, df, end_date)
+                        await stock_session.commit()
                     total_records += count
                     success_count += 1
                     logger.info(f'[{completed}/{total}] {code} 同步完成，{count} 条记录')

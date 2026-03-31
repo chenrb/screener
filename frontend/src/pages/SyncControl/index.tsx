@@ -11,6 +11,7 @@ import {
   Space,
   message,
   Statistic,
+  Spin,
 } from 'antd';
 import {
   SyncOutlined,
@@ -24,12 +25,17 @@ import { useRequest } from 'ahooks';
 const { Title, Text } = Typography;
 const { RangePicker } = DatePicker;
 
+function fmtDate(d: string | null | undefined) {
+  if (!d || d.length !== 8) return d || '-';
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+}
+
 export function SyncControl() {
   const [forceUpdate, setForceUpdate] = useState(false);
   const [maxWorkers, setMaxWorkers] = useState(5);
   const [dateRange, setDateRange] = useState<[string, string] | null>(null);
 
-  const { data: syncStatus, refresh } = useRequest(
+  const { data: syncStatus, loading: statusLoading, refresh } = useRequest(
     () => syncService.getSyncStatus()
   );
 
@@ -86,34 +92,36 @@ export function SyncControl() {
       <Title level={4}>同步控制</Title>
 
       {/* 数据库状态 */}
-      <Card style={{ marginBottom: 16 }}>
-        <Row gutter={16}>
-          <Col span={6}>
-            <Statistic
-              title="股票数量"
-              value={syncStatus?.stocks_count || 0}
-            />
-          </Col>
-          <Col span={6}>
-            <Statistic
-              title="行情记录数"
-              value={syncStatus?.quotes_count || 0}
-            />
-          </Col>
-          <Col span={6}>
-            <Statistic
-              title="最新交易日"
-              value={syncStatus?.latest_trade_date || '-'}
-            />
-          </Col>
-          <Col span={6}>
-            <Statistic
-              title="最后同步日期"
-              value={syncStatus?.last_sync_date || '-'}
-            />
-          </Col>
-        </Row>
-      </Card>
+      <Spin spinning={statusLoading}>
+        <Card style={{ marginBottom: 16 }}>
+          <Row gutter={16}>
+            <Col span={6}>
+              <Statistic
+                title="股票数量"
+                value={syncStatus?.stocks_count || 0}
+              />
+            </Col>
+            <Col span={6}>
+              <Statistic
+                title="行情记录数"
+                value={syncStatus?.quotes_count || 0}
+              />
+            </Col>
+            <Col span={6}>
+              <Statistic
+                title="最新交易日"
+                value={fmtDate(syncStatus?.latest_trade_date)}
+              />
+            </Col>
+            <Col span={6}>
+              <Statistic
+                title="最后同步日期"
+                value={fmtDate(syncStatus?.last_sync_date)}
+              />
+            </Col>
+          </Row>
+        </Card>
+      </Spin>
 
       <Row gutter={16}>
         {/* 股票列表同步 */}

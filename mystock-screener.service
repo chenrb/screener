@@ -1,0 +1,14 @@
+[Unit]
+Description=Mystock Screener FastAPI
+After=network.target mysql.service
+
+[Service]
+Type=simple
+WorkingDirectory=/home/chenrb/code/mystock/screener/backend
+ExecStart=/home/chenrb/code/mystock/screener/backend/venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=10
+Environment=CONFIG_PATH=/home/chenrb/code/mystock/screener/backend/config.yaml
+
+[Install]
+WantedBy=default.target
