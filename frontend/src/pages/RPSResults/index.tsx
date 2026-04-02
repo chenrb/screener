@@ -11,11 +11,13 @@ import {
   Spin,
   Alert,
   Typography,
+  Select,
 } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useRPSData } from '../../hooks/useRPSData';
 import { rpsService } from '../../services/rpsService';
+import { sectorService } from '../../services/sectorService';
 import type { RPSResult } from '../../types/rps';
 import { IndustryChart } from './IndustryChart';
 
@@ -34,6 +36,8 @@ export function RPSResults() {
   const [rps10Threshold, setRps10Threshold] = useState(90);
   const [selectedDate, setSelectedDate] = useState<string>();
   const [defaultDate, setDefaultDate] = useState<string>();
+  const [sectors, setSectors] = useState<{ value: string; label: string }[]>([]);
+  const [selectedSector, setSelectedSector] = useState<string | undefined>();
 
   const { data, loading, error, fetchStrongStocks } = useRPSData();
 
@@ -49,6 +53,13 @@ export function RPSResults() {
     });
   }, []);
 
+  // 加载行业列表
+  useEffect(() => {
+    sectorService.getSectors('证监会行业分类').then(data => {
+      setSectors(data.map(s => ({ value: s.sector_code, label: s.sector_name })));
+    });
+  }, []);
+
   useEffect(() => {
     fetchStrongStocks({
       rps250: rps250Threshold,
@@ -57,8 +68,9 @@ export function RPSResults() {
       rps20: rps20Threshold,
       rps10: rps10Threshold,
       date: selectedDate,
+      sector_code: selectedSector,
     });
-  }, [rps250Threshold, rps120Threshold, rps50Threshold, rps20Threshold, rps10Threshold, selectedDate, fetchStrongStocks]);
+  }, [rps250Threshold, rps120Threshold, rps50Threshold, rps20Threshold, rps10Threshold, selectedDate, selectedSector, fetchStrongStocks]);
 
   const handleRefresh = () => {
     fetchStrongStocks({
@@ -68,6 +80,7 @@ export function RPSResults() {
       rps20: rps20Threshold,
       rps10: rps10Threshold,
       date: selectedDate,
+      sector_code: selectedSector,
     });
   };
 
@@ -155,15 +168,15 @@ export function RPSResults() {
           </Col>
         </Row>
         <Row gutter={24} align="middle" style={{ marginTop: 8 }}>
-          <Col span={8}>
+          <Col span={6}>
             <div>RPS20 阈值: {rps20Threshold}</div>
             <Slider min={0} max={100} value={rps20Threshold} onChange={setRps20Threshold} />
           </Col>
-          <Col span={8}>
+          <Col span={6}>
             <div>RPS10 阈值: {rps10Threshold}</div>
             <Slider min={0} max={100} value={rps10Threshold} onChange={setRps10Threshold} />
           </Col>
-          <Col span={8}>
+          <Col span={6}>
             <div>日期筛选</div>
             <DatePicker
               placeholder="选择日期"
@@ -171,6 +184,19 @@ export function RPSResults() {
               onChange={(_, dateString) =>
                 setSelectedDate(dateString as string || undefined)
               }
+              style={{ width: '100%' }}
+            />
+          </Col>
+          <Col span={6}>
+            <div>行业筛选</div>
+            <Select
+              allowClear
+              showSearch
+              placeholder="全部行业"
+              value={selectedSector}
+              onChange={setSelectedSector}
+              options={sectors}
+              optionFilterProp="label"
               style={{ width: '100%' }}
             />
           </Col>

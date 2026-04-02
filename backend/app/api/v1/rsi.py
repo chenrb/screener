@@ -34,6 +34,7 @@ async def get_rsi_signals(
     signal_type: Optional[str] = Query("all", pattern=r"^(all|golden_cross|strong_golden|rejected_death_cross|oversold|overbought)$"),
     rsi_above_50: Optional[bool] = Query(None),
     date: Optional[str] = Query(None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+    sector_code: Optional[str] = Query(None, description="按行业板块筛选"),
     session: AsyncSession = Depends(get_db_session),
 ):
     # Determine target date: find the most recent trading day <= requested date
@@ -104,6 +105,17 @@ async def get_rsi_signals(
             continue
 
         results.append((code, row, signal))
+
+    # Filter by sector if specified
+    if sector_code and results:
+        codes = [r[0] for r in results]
+        sector_result = await session.execute(
+            select(StockSectorModel.code).where(
+                StockSectorModel.sector_code == sector_code
+            )
+        )
+        sector_codes = {row[0] for row in sector_result.all()}
+        results = [r for r in results if r[0] in sector_codes]
 
     if not results:
         return RSISignalsResponse(

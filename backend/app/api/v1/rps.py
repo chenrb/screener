@@ -46,6 +46,7 @@ async def get_strong_stocks(
     rps20_threshold: float = Query(0, ge=0, le=100),
     rps10_threshold: float = Query(0, ge=0, le=100),
     date: Optional[str] = Query(None, pattern=r"^\d{4}-?\d{2}-?\d{2}$"),
+    sector_code: Optional[str] = Query(None, description="按行业板块筛选"),
     session: AsyncSession = Depends(get_db_session),
 ):
     """
@@ -112,6 +113,16 @@ async def get_strong_stocks(
                 break
         if passed:
             strong_codes.append(row.code)
+
+    # Filter by sector if specified
+    if sector_code and strong_codes:
+        sector_result = await session.execute(
+            select(StockSectorModel.code).where(
+                StockSectorModel.sector_code == sector_code
+            )
+        )
+        sector_codes = {row[0] for row in sector_result.all()}
+        strong_codes = [c for c in strong_codes if c in sector_codes]
 
     # Get stock info
     stocks_result = await session.execute(

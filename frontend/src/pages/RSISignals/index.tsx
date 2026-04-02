@@ -18,6 +18,7 @@ import { ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useRSIData } from '../../hooks/useRSIData';
 import { rsiService } from '../../services/rsiService';
+import { sectorService } from '../../services/sectorService';
 import type { RSISignalResult } from '../../types/rsi';
 import { IndustryChart } from './IndustryChart';
 
@@ -62,6 +63,8 @@ export function RSISignals() {
   const [above50, setAbove50] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>();
   const [defaultDate, setDefaultDate] = useState<string>();
+  const [sectors, setSectors] = useState<{ value: string; label: string }[]>([]);
+  const [selectedSector, setSelectedSector] = useState<string | undefined>();
 
   const { data, loading, error, fetchSignals } = useRSIData();
 
@@ -77,19 +80,28 @@ export function RSISignals() {
     });
   }, []);
 
+  // 加载行业列表
+  useEffect(() => {
+    sectorService.getSectors('证监会行业分类').then(data => {
+      setSectors(data.map(s => ({ value: s.sector_code, label: s.sector_name })));
+    });
+  }, []);
+
   useEffect(() => {
     fetchSignals({
       signal_type: signalType,
       rsi_above_50: above50 || undefined,
       date: selectedDate,
+      sector_code: selectedSector,
     });
-  }, [signalType, above50, selectedDate, fetchSignals]);
+  }, [signalType, above50, selectedDate, selectedSector, fetchSignals]);
 
   const handleRefresh = () => {
     fetchSignals({
       signal_type: signalType,
       rsi_above_50: above50 || undefined,
       date: selectedDate,
+      sector_code: selectedSector,
     });
   };
 
@@ -157,8 +169,8 @@ export function RSISignals() {
       <Title level={4}>RSI 信号筛选</Title>
 
       <Card style={{ marginBottom: 16 }}>
-        <Row gutter={24} align="middle">
-          <Col span={6}>
+        <Row gutter={16} align="middle">
+          <Col span={4}>
             <div>信号类型</div>
             <Select
               value={signalType}
@@ -167,7 +179,20 @@ export function RSISignals() {
               style={{ width: '100%' }}
             />
           </Col>
-          <Col span={6}>
+          <Col span={5}>
+            <div>行业筛选</div>
+            <Select
+              allowClear
+              showSearch
+              placeholder="全部行业"
+              value={selectedSector}
+              onChange={setSelectedSector}
+              options={sectors}
+              optionFilterProp="label"
+              style={{ width: '100%' }}
+            />
+          </Col>
+          <Col span={4}>
             <div>多头过滤 (RSI14 &gt; 50)</div>
             <Switch checked={above50} onChange={setAbove50} />
           </Col>
@@ -181,7 +206,7 @@ export function RSISignals() {
               style={{ width: '100%' }}
             />
           </Col>
-          <Col span={6}>
+          <Col span={3}>
             <Button
               type="primary"
               icon={<ReloadOutlined />}

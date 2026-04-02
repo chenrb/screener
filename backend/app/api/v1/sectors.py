@@ -1,9 +1,10 @@
 """
 backend/app/api/v1/sectors.py - 板块数据API
 """
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from typing import Optional
 
 from app.core.database import get_db_session
 from app.core.models import SectorList as SectorListModel, StockSector as StockSectorModel
@@ -13,9 +14,15 @@ router = APIRouter()
 
 
 @router.get("", response_model=SectorList)
-async def get_sectors(session: AsyncSession = Depends(get_db_session)):
+async def get_sectors(
+    sector_type: Optional[str] = Query(None, description="按板块类型过滤"),
+    session: AsyncSession = Depends(get_db_session),
+):
     """获取所有板块"""
-    result = await session.execute(select(SectorListModel))
+    query = select(SectorListModel)
+    if sector_type:
+        query = query.where(SectorListModel.sector_type == sector_type)
+    result = await session.execute(query)
     rows = result.scalars().all()
 
     sector_list = [

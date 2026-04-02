@@ -7,6 +7,7 @@ export const rsiService = {
     signal_type?: string;
     rsi_above_50?: boolean;
     date?: string;
+    sector_code?: string;
   }): Promise<RSISignalsResponse> {
     const searchParams = new URLSearchParams();
     if (params.signal_type && params.signal_type !== 'all') {
@@ -17,6 +18,9 @@ export const rsiService = {
     }
     if (params.date) {
       searchParams.append('date', params.date);
+    }
+    if (params.sector_code) {
+      searchParams.append('sector_code', params.sector_code);
     }
     const qs = searchParams.toString();
     const url = qs ? `/rsi/signals?${qs}` : '/rsi/signals';

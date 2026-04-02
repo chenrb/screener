@@ -33,7 +33,7 @@ cd ..
 echo "🔧 启动后端服务..."
 cd backend
 source venv/bin/activate
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 &
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8001 &
 BACKEND_PID=$!
 cd ..
 
@@ -50,9 +50,9 @@ cd ..
 echo ""
 echo "✅ 开发环境已启动"
 echo ""
-echo "   后端:    http://localhost:8000 (PID: $BACKEND_PID)"
+echo "   后端:    http://localhost:8001 (PID: $BACKEND_PID)"
 echo "   前端:    http://localhost:5173 (PID: $FRONTEND_PID)"
-echo "   API文档: http://localhost:8000/docs"
+echo "   API文档: http://localhost:8001/docs"
 echo ""
 echo "按 Ctrl+C 停止所有服务"
 echo ""

@@ -10,6 +10,7 @@ export interface RPSFilterParams {
   rps20?: number;
   rps10?: number;
   date?: string;
+  sector_code?: string;
 }
 
 export function useRPSData() {

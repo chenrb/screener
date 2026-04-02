@@ -13,6 +13,7 @@ export function useRSIData() {
       signal_type?: string;
       rsi_above_50?: boolean;
       date?: string;
+      sector_code?: string;
     } = {}) => {
       setLoading(true);
       setError(null);

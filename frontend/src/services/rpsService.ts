@@ -19,6 +19,7 @@ export const rpsService = {
     if (params.rps20) searchParams.set('rps20_threshold', String(params.rps20));
     if (params.rps10) searchParams.set('rps10_threshold', String(params.rps10));
     if (params.date) searchParams.set('date', params.date);
+    if (params.sector_code) searchParams.set('sector_code', params.sector_code);
     const response = await api.get<StrongStocksResponse>(`/rps/strong-stocks?${searchParams}`);
     return response.data;
   },
