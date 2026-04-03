@@ -102,3 +102,22 @@ class RsiDaily(Base):
     trade_date: Mapped[date] = mapped_column(Date)
     rsi6: Mapped[float | None] = mapped_column(Numeric(6, 2))
     rsi14: Mapped[float | None] = mapped_column(Numeric(6, 2))
+
+
+class MaDaily(Base):
+    __tablename__ = "ma_daily"
+    __table_args__ = (
+        UniqueConstraint("code", "trade_date", name="uq_ma_daily_code_date"),
+        Index("idx_ma_daily_date", "trade_date"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(10))
+    trade_date: Mapped[date] = mapped_column(Date)
+    ma5: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma10: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma20: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma30: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma50: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma120: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    ma250: Mapped[float | None] = mapped_column(Numeric(10, 3))

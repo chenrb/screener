@@ -2,6 +2,7 @@ import { Menu } from 'antd';
 import {
   StockOutlined,
   LineChartOutlined,
+  FallOutlined,
   SyncOutlined,
   ControlOutlined,
 } from '@ant-design/icons';
@@ -17,6 +18,11 @@ const menuItems = [
     key: '/rsi',
     icon: <LineChartOutlined />,
     label: 'RSI信号',
+  },
+  {
+    key: '/pullback',
+    icon: <FallOutlined />,
+    label: '强势回调',
   },
   {
     key: '/sync-status',
