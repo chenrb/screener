@@ -573,27 +573,29 @@ async def sync_sector_data(
         await session.flush()
     logger.info(f'行业分类: {len(unique_industries)} 个板块')
 
-    # Clear old stock-sector mappings for industry type
-    await session.execute(
-        delete(StockSector).where(
-            StockSector.sector_code.in_(
-                select(SectorList.sector_code).where(SectorList.sector_type == '证监会行业分类')
-            )
-        )
-    )
-    await session.flush()
-
-    # Save new stock-industry mappings
+    # Save new stock-industry mappings (validate before deleting old data)
     stock_industry_records = [
         {'code': s[0], 'sector_code': s[1]}
         for s in stock_industry
     ]
     if stock_industry_records:
+        # Only delete old mappings after confirming we have new data
+        await session.execute(
+            delete(StockSector).where(
+                StockSector.sector_code.in_(
+                    select(SectorList.sector_code).where(SectorList.sector_type == '证监会行业分类')
+                )
+            )
+        )
+        await session.flush()
+
         stmt = mysql_insert(StockSector).values(stock_industry_records)
         stmt = stmt.on_duplicate_key_update(code=stmt.inserted.code)
         await session.execute(stmt)
         await session.flush()
-    logger.info(f'股票-行业关系: {len(stock_industry)} 条')
+        logger.info(f'股票-行业关系: {len(stock_industry)} 条')
+    else:
+        logger.warning(f'行业分类数据为空，保留已有映射不覆盖')
 
     if progress_callback:
         await _call_callback(progress_callback, 1, 4, "正在获取沪深300成分...")

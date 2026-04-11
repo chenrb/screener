@@ -101,8 +101,42 @@ async def _run_pipeline():
     logger.info('启动流水线执行完成')
 
 
+async def _check_sector_health():
+    """检查板块数据是否缺失，返回 True 表示需要同步"""
+    from sqlalchemy import select, func
+    from app.core.models import StockSector as StockSectorModel
+
+    async with async_session_factory() as session:
+        result = await session.execute(
+            select(func.count(StockSectorModel.id))
+        )
+        count = result.scalar()
+        if count == 0:
+            logger.warning('板块数据缺失 (stock_sector 为空)，需要同步')
+            return True
+    return False
+
+
 async def _run_rps_only():
     """仅计算 RPS + RSI（数据已同步但指标未算的情况）"""
+    # Check if sector data is missing and sync if needed
+    try:
+        if await _check_sector_health():
+            logger.info('检测到板块数据缺失，执行板块同步...')
+            async with async_session_factory() as session:
+                login()
+                try:
+                    await sync_sector_data(session)
+                    await session.commit()
+                    logger.info('板块数据同步完成')
+                except Exception as e:
+                    logger.error(f'板块同步失败: {e}')
+                    await session.rollback()
+                finally:
+                    logout()
+    except Exception as e:
+        logger.error(f'板块健康检查失败: {e}')
+
     async with async_session_factory() as session:
         try:
             await calculate_and_save_rps(session)
