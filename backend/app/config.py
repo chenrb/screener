@@ -108,7 +108,7 @@ class Settings(BaseSettings):
             rsi_oversold_threshold=rsi.get("oversold_threshold", 20.0),
             rsi_overbought_threshold=rsi.get("overbought_threshold", 80.0),
             rsi_midline=rsi.get("midline", 50.0),
-            ma_periods=data.get("ma", {}).get("periods", [5, 10, 20, 50, 120, 250]),
+            ma_periods=data.get("ma", {}).get("periods", [5, 10, 20, 30, 50, 120, 250]),
             stock_list_cache_days=sync.get("stock_list_cache_days", 7),
             log_level=logging_conf.get("level", "INFO"),
             log_dir=logging_conf.get("dir", "logs"),
