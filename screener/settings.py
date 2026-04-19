@@ -8,21 +8,21 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "django-insecure-pqk+(g1p7@)5+!cm2_j*3z4#x5g7e&ggjws_)euz#eih5u3@1b",
-)
-
-DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() in ("true", "1", "yes")
-
-ALLOWED_HOSTS = ["*"]
-
 # ── Load config.yaml ────────────────────────────────────────────────
 CONFIG_PATH = os.environ.get("CONFIG_PATH", str(BASE_DIR / "config.yaml"))
 _config = {}
 if Path(CONFIG_PATH).exists():
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
         _config = yaml.safe_load(f) or {}
+
+SECRET_KEY = _config.get("django_secret_key", "")
+if not SECRET_KEY:
+    raise ValueError("Django SECRET_KEY is not set. Please set it in config.yaml or via environment variable.")
+
+DEBUG = _config.get("django_debug", "False").lower() in ("true", "1", "yes")
+
+ALLOWED_HOSTS = ["*"]
+
 
 # ── Database ────────────────────────────────────────────────────────
 _db = _config.get("database", {})

@@ -48,3 +48,4 @@ staticfiles/
 node_modules/
 .claude
 .worktrees
+config.yaml
