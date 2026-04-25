@@ -19,7 +19,7 @@ SECRET_KEY = _config.get("django_secret_key", "")
 if not SECRET_KEY:
     raise ValueError("Django SECRET_KEY is not set. Please set it in config.yaml or via environment variable.")
 
-DEBUG = _config.get("django_debug", "False").lower() in ("true", "1", "yes")
+DEBUG = _config.get("django_debug", "False")
 
 ALLOWED_HOSTS = ["*"]
 
@@ -112,6 +112,7 @@ _rps = _config.get("rps", {})
 _rsi = _config.get("rsi", {})
 _ma = _config.get("ma", {})
 _logging = _config.get("logging", {})
+_scheduler = _config.get("scheduler", {})
 
 BASTOCK_START_DATE_DEFAULT = _baostock.get("start_date_default", "20200101")
 BASTOCK_MAX_WORKERS = _baostock.get("max_workers", 5)
@@ -135,3 +136,42 @@ LOG_MAX_BYTES = _logging.get("max_bytes", 10485760)
 LOG_BACKUP_COUNT = _logging.get("backup_count", 5)
 LOG_SYNC_FILE = _logging.get("sync_file", "sync.log")
 LOG_ACCESS_FILE = _logging.get("access_file", "access.log")
+
+SCHEDULER_SYNC_HOUR = _scheduler.get("sync_hour", 18)
+
+# ── Logging ─────────────────────────────────────────────────────────
+_log_dir = os.path.join(str(BASE_DIR), LOG_DIR)
+os.makedirs(_log_dir, exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "sync_file": {
+            "level": LOG_LEVEL,
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": os.path.join(_log_dir, LOG_SYNC_FILE),
+            "maxBytes": LOG_MAX_BYTES,
+            "backupCount": LOG_BACKUP_COUNT,
+            "formatter": "standard",
+            "encoding": "utf-8",
+        },
+        "console": {
+            "level": LOG_LEVEL,
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "loggers": {
+        "screener.sync": {
+            "handlers": ["sync_file", "console"],
+            "level": LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+}

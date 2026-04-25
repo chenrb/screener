@@ -27,6 +27,7 @@ urlpatterns = [
     path('sync/stock-list/', views.sync_stock_list_trigger),
     path('sync/daily-quotes/', views.sync_daily_quotes_trigger),
     path('sync/sectors/', views.sync_sectors_trigger),
+    path('sync/pipeline/', views.sync_pipeline_trigger),
 
     # Stats
     path('stats/overview/', views.stats_overview),

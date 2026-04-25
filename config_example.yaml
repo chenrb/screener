@@ -37,6 +37,10 @@ rsi:
 ma:
   periods: [5, 10, 20, 30, 50, 120, 250]
 
+# 调度器配置
+scheduler:
+  sync_hour: 18    # 每日同步时间（小时，0-23），启动时若已过此时间则立即执行
+
 # 日志配置
 logging:
   level: "INFO"

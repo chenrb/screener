@@ -393,6 +393,13 @@ def sync_sectors_trigger(request):
     return Response({'status': 'started', 'command': 'sync_sectors'})
 
 
+@api_view(['POST'])
+def sync_pipeline_trigger(request):
+    """触发完整流水线（同步+计算）"""
+    _run_async_command('run_pipeline')
+    return Response({'status': 'started', 'command': 'run_pipeline'})
+
+
 # ─── Stats endpoint ─────────────────────────────────────────────────
 
 @api_view(['GET'])

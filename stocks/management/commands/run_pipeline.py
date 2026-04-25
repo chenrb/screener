@@ -7,7 +7,7 @@ run_pipeline - 完整流水线（替代原 startup_pipeline.py）
     python manage.py run_pipeline --force        # 强制全量同步
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import models
@@ -28,14 +28,11 @@ class Command(BaseCommand):
             login, logout, get_trade_calendar,
             sync_stock_list, incremental_update, sync_sector_data,
         )
-        from stocks.services.rps_engine import calculate_and_save_rps
-        from stocks.services.rsi_engine import calculate_and_save_rsi
-        from stocks.services.ma_engine import calculate_and_save_ma
 
         skip_sync = options['skip_sync']
         force = options['force']
 
-        self.stdout.write('启动流水线...')
+        logger.info('启动流水线...')
 
         # 检查数据状态
         quotes_latest = DailyQuote.objects.aggregate(
@@ -54,33 +51,40 @@ class Command(BaseCommand):
         today = datetime.now().date()
         today_str = today.strftime('%Y%m%d')
 
-        # 判断是否为交易日
+        # 查询交易日历（需要 baostock 连接，一次性查完）
         login()
         try:
             is_trade_day = len(get_trade_calendar(today_str, today_str)) > 0
+            # 检查 quotes_latest 之后到今天之间是否有遗漏的交易日
+            if quotes_latest:
+                next_day = (quotes_latest + timedelta(days=1)).strftime('%Y%m%d')
+                missed_trade_days = get_trade_calendar(next_day, today_str)
+                data_is_stale = len(missed_trade_days) > 0
+            else:
+                data_is_stale = True
         finally:
             logout()
-
-        self.stdout.write(f'数据状态: quotes={quotes_latest}, rps={rps_latest}, '
-                          f'rsi={rsi_latest}, ma={ma_latest}, today={today} '
-                          f'({"交易日" if is_trade_day else "非交易日"})')
 
         rps_up_to_date = rps_latest and quotes_latest and rps_latest >= quotes_latest
         rsi_up_to_date = rsi_latest and quotes_latest and rsi_latest >= quotes_latest
         ma_up_to_date = ma_latest and quotes_latest and ma_latest >= quotes_latest
 
-        # 非交易日且指标都最新 → 跳过
-        if not is_trade_day and rps_up_to_date and rsi_up_to_date and ma_up_to_date:
-            self.stdout.write('非交易日且指标均为最新，无需执行')
+        logger.info(f'数据状态: quotes={quotes_latest}, rps={rps_latest}, '
+                    f'rsi={rsi_latest}, ma={ma_latest}, today={today} '
+                    f'({"交易日" if is_trade_day else "非交易日"}), '
+                    f'数据{"缺失" if data_is_stale else "完整"}')
+
+        # 数据完整且指标都最新 → 跳过
+        if not data_is_stale and rps_up_to_date and rsi_up_to_date and ma_up_to_date:
+            logger.info('数据完整且指标均为最新，无需执行')
             return
 
         # 只算指标的情况
         if skip_sync or (quotes_latest and quotes_latest >= today):
-            self.stdout.write('跳过同步，检查指标是否需要计算...')
-            # 检查板块健康
+            logger.info('跳过同步，检查指标是否需要计算...')
             sector_count = StockSector.objects.count()
             if sector_count == 0:
-                self.stdout.write('板块数据缺失，执行同步...')
+                logger.info('板块数据缺失，执行同步...')
                 login()
                 try:
                     sync_sector_data()
@@ -90,41 +94,37 @@ class Command(BaseCommand):
             return
 
         # 完整流水线
-        self.stdout.write('执行完整流水线...')
+        logger.info('执行完整流水线...')
         login()
         try:
-            # Step 1: 同步股票列表
-            self.stdout.write('[1/6] 同步股票列表...')
+            logger.info('[1/6] 同步股票列表...')
             sync_stock_list(force=force)
 
-            # Step 2: 增量同步日线
-            self.stdout.write('[2/6] 增量同步日线数据...')
+            logger.info('[2/6] 增量同步日线数据...')
             incremental_update(
                 end_date=today_str,
                 start_date_default='20251201' if not force else '20200101',
                 max_workers=5,
             )
 
-            # Step 3: 同步板块
-            self.stdout.write('[3/6] 同步板块数据...')
+            logger.info('[3/6] 同步板块数据...')
             sync_sector_data()
         finally:
             logout()
 
-        # Step 4-6: 计算（不需要 baostock）
         self._calculate_all()
-        self.stdout.write(self.style.SUCCESS('流水线执行完成'))
+        logger.info('流水线执行完成')
 
     def _calculate_all(self):
         from stocks.services.rps_engine import calculate_and_save_rps
         from stocks.services.rsi_engine import calculate_and_save_rsi
         from stocks.services.ma_engine import calculate_and_save_ma
 
-        self.stdout.write('[4/6] 计算 RPS...')
+        logger.info('[4/6] 计算 RPS...')
         calculate_and_save_rps()
 
-        self.stdout.write('[5/6] 计算 RSI...')
+        logger.info('[5/6] 计算 RSI...')
         calculate_and_save_rsi()
 
-        self.stdout.write('[6/6] 计算 MA...')
+        logger.info('[6/6] 计算 MA...')
         calculate_and_save_ma()
