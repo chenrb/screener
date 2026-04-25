@@ -4,7 +4,6 @@ stocks/services/baostock_sync.py - Baostock 数据同步模块
 """
 import baostock as bs
 import pandas as pd
-import time
 import threading
 import logging
 from datetime import datetime, timedelta, date
@@ -14,10 +13,11 @@ from django.conf import settings
 from django.db import connection, transaction
 
 from stocks.models import StockList, DailyQuote, StockSyncStatus, SectorList, StockSector
+from stocks.services._fetch import fetch_stock_history, worker_init
 
 logger = logging.getLogger("screener.sync")
 
-# baostock 不是线程安全的，所有 API 调用必须串行
+# baostock 不是线程安全的，主进程中所有 API 调用必须串行
 _bs_lock = threading.Lock()
 
 
@@ -35,14 +35,6 @@ def logout():
     """登出 baostock"""
     bs.logout()
     logger.info('baostock 已登出')
-
-
-def _worker_init():
-    """ProcessPoolExecutor worker 初始化：建立独立的 baostock 连接"""
-    bs.logout()
-    lg = bs.login()
-    if lg.error_code != '0':
-        raise RuntimeError(f'Worker baostock 登录失败: {lg.error_msg}')
 
 
 # ==================== 交易日历 ====================
@@ -109,56 +101,10 @@ def sync_stock_list(force: bool = False) -> pd.DataFrame:
 
 # ==================== 日线数据获取 ====================
 
-def fetch_stock_history(code: str, start_date: str, end_date: str, retry: int = None) -> pd.DataFrame:
-    """获取单只股票的历史日线数据（前复权）"""
-    if retry is None:
-        retry = settings.BASTOCK_RETRY_COUNT
-
-    start_fmt = f"{start_date[:4]}-{start_date[4:6]}-{start_date[6:]}"
-    end_fmt = f"{end_date[:4]}-{end_date[4:6]}-{end_date[6:]}"
-
-    fields = "date,code,open,high,low,close,preclose,volume,amount,adjustflag,turn,tradestatus,pctChg,peTTM,pbMRQ,psTTM,pcfNcfTTM,isST"
-
-    for attempt in range(retry):
-        try:
-            with _bs_lock:
-                rs = bs.query_history_k_data_plus(
-                    code, fields,
-                    start_date=start_fmt, end_date=end_fmt,
-                    frequency="d", adjustflag="2",
-                )
-                data_list = []
-                while (rs.error_code == '0') & rs.next():
-                    row = rs.get_row_data()
-                    if row[5]:
-                        data_list.append({
-                            'code': row[1],
-                            'trade_date': row[0].replace('-', ''),
-                            'open': float(row[2]) if row[2] else None,
-                            'high': float(row[3]) if row[3] else None,
-                            'low': float(row[4]) if row[4] else None,
-                            'close': float(row[5]) if row[5] else None,
-                            'preclose': float(row[6]) if row[6] else None,
-                            'volume': float(row[7]) if row[7] else None,
-                            'amount': float(row[8]) if row[8] else None,
-                            'adjustflag': row[9],
-                            'turn': float(row[10]) if row[10] else None,
-                            'tradestatus': row[11],
-                            'pct_chg': float(row[12]) if row[12] else None,
-                            'pe_ttm': float(row[13]) if row[13] else None,
-                            'pb_mrq': float(row[14]) if row[14] else None,
-                            'ps_ttm': float(row[15]) if row[15] else None,
-                            'pcf_ncf_ttm': float(row[16]) if row[16] else None,
-                            'is_st': row[17],
-                        })
-            return pd.DataFrame(data_list)
-        except Exception as e:
-            if attempt < retry - 1:
-                time.sleep(1)
-            else:
-                logger.error(f'获取 {code} 数据失败: {e}')
-                return pd.DataFrame()
-    return pd.DataFrame()
+def _fetch_with_lock(code: str, start_date: str, end_date: str) -> pd.DataFrame:
+    """主进程线程安全包装：通过锁串行化 baostock API 调用"""
+    with _bs_lock:
+        return fetch_stock_history(code, start_date, end_date, retry=settings.BASTOCK_RETRY_COUNT)
 
 
 def _save_stock_data(code: str, df: pd.DataFrame, end_date: str) -> int:
@@ -223,7 +169,7 @@ def sync_single_stock(code: str, start_date: str = None, end_date: str = None) -
     if start_date > end_date:
         return {"code": code, "records": 0, "message": "数据已是最新"}
 
-    df = fetch_stock_history(code, start_date, end_date)
+    df = _fetch_with_lock(code, start_date, end_date)
     if df.empty:
         return {"code": code, "records": 0, "message": "无新数据"}
 
@@ -279,9 +225,9 @@ def incremental_update(
     fail_count = 0
     total_records = 0
 
-    with ProcessPoolExecutor(max_workers=max_workers, initializer=_worker_init) as executor:
+    with ProcessPoolExecutor(max_workers=max_workers, initializer=worker_init) as executor:
         futures = {
-            executor.submit(fetch_stock_history, code, sd, end_date): code
+            executor.submit(fetch_stock_history, code, sd, end_date, settings.BASTOCK_RETRY_COUNT): code
             for code, sd in code_start_dates.items()
         }
         for future in as_completed(futures):
