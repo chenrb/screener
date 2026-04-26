@@ -8,7 +8,11 @@ Django 启动时自动启动。启动时判断当前时间：
 
 通过 socket 端口锁确保 gunicorn 多 worker 场景下只有一个调度器运行。
 """
+import atexit
+import os
+import signal
 import socket
+import subprocess
 import threading
 import logging
 from datetime import datetime, timedelta
@@ -17,6 +21,7 @@ logger = logging.getLogger("screener.sync")
 
 _LOCK_PORT = 59876
 _lock_socket = None
+_active_threads: list = []
 
 
 def _acquire_lock():
@@ -39,6 +44,36 @@ def _seconds_until_target(sync_hour):
     if now >= target:
         target += timedelta(days=1)
     return (target - now).total_seconds()
+
+
+def _cleanup():
+    """atexit / SIGTERM 时杀掉子进程，释放端口锁"""
+    global _lock_socket
+    # 杀掉所有子进程（ProcessPoolExecutor worker 等）
+    try:
+        for proc in subprocess._active if hasattr(subprocess, '_active') else []:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    except Exception:
+        pass
+    # Windows: 用 job object 或直接杀进程树
+    if os.name == 'nt':
+        try:
+            os.kill(os.getpid(), signal.SIGTERM)
+        except Exception:
+            pass
+    # 释放调度器端口锁
+    if _lock_socket:
+        try:
+            _lock_socket.close()
+        except Exception:
+            pass
+        _lock_socket = None
+
+
+atexit.register(_cleanup)
 
 
 def _run_pipeline():
@@ -84,6 +119,7 @@ def start_scheduler():
         logger.info(f'调度器: 当前已过 {sync_hour}:00，立即执行同步任务')
         t = threading.Thread(target=_task_cycle, args=(sync_hour,), daemon=True)
         t.start()
+        _active_threads.append(t)
     else:
         logger.info(f'调度器: 将在今日 {sync_hour}:00 执行同步任务')
         _schedule_next(sync_hour)

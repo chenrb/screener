@@ -1,0 +1,1394 @@
+openapi: 3.0.3
+info:
+  title: A股选股工具 API
+  version: 1.0.0
+  description: 基于 CANSLIM 策略的 A 股选股系统，提供行情数据同步、技术指标计算（RPS/RSI/MA）、强势回调筛选、财务数据查询等接口。
+paths:
+  /api/financial/balance-sheet/{code}/:
+    get:
+      operationId: api_financial_balance_sheet_retrieve
+      description: 查询资产负债表
+      summary: 查询资产负债表
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 100
+                    data:
+                    - code: sh.600519
+                      report_date: '2025-09-30'
+                      report_type: Q3
+                      total_assets: 304738184929.86
+                      total_current_assets: 256587161700.86
+                      total_non_current_assets: 48151023229.0
+                      total_liabilities: 39033160057.01
+                      total_current_liabilities: 38763379268.53
+                      total_non_current_liabilities: 269780788.48
+                      total_equity: 265705024872.85
+                      equity_parent: 257069964386.23
+                      cash: 51753057846.45
+                      accounts_receivable: 25617037.29
+                      inventory: 43759634446.08
+                      short_term_debt: null
+                      long_term_debt: null
+          description: ''
+  /api/financial/cashflow-statement/{code}/:
+    get:
+      operationId: api_financial_cashflow_statement_retrieve
+      description: 查询现金流量表
+      summary: 查询现金流量表
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 96
+                    data:
+                    - code: sh.600519
+                      report_date: '2025-09-30'
+                      report_type: Q3
+                      ocf: 38196802155.27
+                      icf: -5423368095.74
+                      fcf: -43243803506.28
+                      net_change_cash: -10467626915.55
+                      capex: 2794491843.78
+          description: ''
+  /api/financial/dividend/{code}/:
+    get:
+      operationId: api_financial_dividend_retrieve
+      description: 查询分红
+      summary: 查询分红数据
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 37
+                    data:
+                    - code: sh.600519
+                      ex_date: '2024-07-05'
+                      div_type: cash
+                      div_amount: 30.87
+                    - code: sh.600519
+                      ex_date: '2002-07-25'
+                      div_type: convert
+                      div_amount: 1.0
+          description: ''
+  /api/financial/income-statement/{code}/:
+    get:
+      operationId: api_financial_income_statement_retrieve
+      description: 查询利润表
+      summary: 查询利润表
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 100
+                    data:
+                    - code: sh.600519
+                      report_date: '2025-09-30'
+                      report_type: Q3
+                      total_revenue: 130903889634.88
+                      revenue: 128453707655.86
+                      total_cogs: 41426154052.85
+                      cogs: 11183972073.77
+                      gross_profit: 117269735582.09
+                      operating_profit: 89489694566.48
+                      total_profit: 89403444454.68
+                      net_income: 66898804746.17
+                      net_income_parent: 64626746712.18
+                      eps: 51.53
+                      diluted_eps: 51.53
+          description: ''
+  /api/financial/macro-news/:
+    get:
+      operationId: api_financial_macro_news_retrieve
+      description: 查询宏观新闻
+      summary: 查询宏观新闻
+      parameters:
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    count: 13
+                    data:
+                    - id: 1
+                      title: 一季度铁路投资稳步增长 客运量创新高
+                      content: 据国家统计局...
+                      source: CCTV
+                      url: ''
+                      pub_date: '2026-04-12'
+                      category: economic_data
+          description: ''
+  /api/financial/share-structure/{code}/:
+    get:
+      operationId: api_financial_share_structure_retrieve
+      description: 查询股本结构
+      summary: 查询股本结构
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 34
+                    data:
+                    - code: sh.600519
+                      trade_date: '2025-06-30'
+                      total_share: 1256197860
+                      float_share: 1256197860
+          description: ''
+  /api/financial/stock-news/{code}/:
+    get:
+      operationId: api_financial_stock_news_retrieve
+      description: 查询个股新闻
+      summary: 查询个股新闻
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: refresh
+        schema:
+          type: string
+        description: 传 1 强制从 akshare 重新拉取
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialDataResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    count: 10
+                    data:
+                    - id: 1
+                      title: 贵州茅台：截至3月底累计回购股份79.42万股
+                      content: 贵州茅台公告称...
+                      source: 南方财经网
+                      url: http://finance.eastmoney.com/a/xxx.html
+                      pub_date: '2026-04-02 18:15:47'
+                      related_codes: sh.600519
+          description: ''
+  /api/financial/sync/{data_type}/:
+    post:
+      operationId: api_financial_sync_create
+      description: 'data_type 可选: income-statement, balance-sheet, cashflow-statement,
+        share-structure, dividend, stock-news, macro-news'
+      summary: 按股票同步财务数据
+      parameters:
+      - in: path
+        name: data_type
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  description: 股票代码（macro-news 可不传）
+            examples:
+              示例:
+                value:
+                  status: ok
+                  count: 100
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinancialSyncResponse'
+              examples:
+                示例:
+                  value:
+                    status: ok
+                    count: 100
+          description: ''
+        '400':
+          description: No response body
+  /api/pullback/scan/:
+    get:
+      operationId: api_pullback_scan_retrieve
+      description: 多级筛选：RPS 高位 → RSI 回调区间 → 站上均线 → 量缩 → 板块过滤
+      summary: 强势回调选股扫描
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        description: 目标日期（默认最新）
+      - in: query
+        name: ma_period
+        schema:
+          type: string
+        description: 均线字段（默认 ma10）
+      - in: query
+        name: rps_period
+        schema:
+          type: integer
+        description: RPS 周期（默认 10）
+      - in: query
+        name: rps_threshold
+        schema:
+          type: number
+          format: float
+        description: RPS 阈值（默认 85）
+      - in: query
+        name: rsi_max
+        schema:
+          type: number
+          format: float
+        description: RSI 上限（默认 50）
+      - in: query
+        name: rsi_min
+        schema:
+          type: number
+          format: float
+        description: RSI 下限（默认 30）
+      - in: query
+        name: rsi_period
+        schema:
+          type: integer
+        description: RSI 周期（默认 6）
+      - in: query
+        name: search
+        schema:
+          type: string
+        description: 按代码/名称搜索个股
+      - in: query
+        name: sector_code
+        schema:
+          type: string
+        description: 板块代码筛选
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullbackResponse'
+              examples:
+                示例:
+                  value:
+                    date: '20260424'
+                    count: 8
+                    stocks:
+                    - code: sz.000858
+                      name: 五粮液
+                      sector_name: 白酒
+                      rps_value: 90.5
+                      rsi_value: 38.2
+                      ma_type: ma10
+                      ma_value: 145.6
+                      close: 146.2
+                      pct_chg: -0.52
+                      pct_chg_5d: 2.31
+                      pct_chg_10d: -1.15
+                      volume_ratio: 0.72
+                      is_pullback: true
+          description: ''
+        '404':
+          description: No response body
+  /api/rps/stock/{code}/history/:
+    get:
+      operationId: api_rps_stock_history_retrieve
+      description: 个股 RPS 历史
+      summary: 个股 RPS 历史
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 返回条数（默认 100）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RpsStockHistoryResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    history:
+                    - date: '20260424'
+                      rps10: 95.2
+                      rps20: 88.1
+                      rps50: 92.3
+                      rps120: 85.7
+                      rps250: 78.9
+          description: ''
+  /api/rps/strong-stocks/:
+    get:
+      operationId: api_rps_strong_stocks_retrieve
+      description: RPS 强势股筛选
+      summary: RPS 强势股筛选
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        description: 目标日期（默认最新）
+      - in: query
+        name: rps10
+        schema:
+          type: number
+          format: float
+        description: RPS10 阈值（大于等于）
+      - in: query
+        name: rps120
+        schema:
+          type: number
+          format: float
+        description: RPS120 阈值（大于等于）
+      - in: query
+        name: rps20
+        schema:
+          type: number
+          format: float
+        description: RPS20 阈值（大于等于）
+      - in: query
+        name: rps250
+        schema:
+          type: number
+          format: float
+        description: RPS250 阈值（大于等于）
+      - in: query
+        name: rps50
+        schema:
+          type: number
+          format: float
+        description: RPS50 阈值（大于等于）
+      - in: query
+        name: sector_code
+        schema:
+          type: string
+        description: 板块代码筛选
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrongStocksResponse'
+              examples:
+                示例:
+                  value:
+                    date: '20260424'
+                    count: 42
+                    stocks:
+                    - code: sh.600519
+                      name: 贵州茅台
+                      sector_name: 白酒
+                      rps10: 95.2
+                      rps20: 88.1
+                      rps50: 92.3
+                      rps120: 85.7
+                      rps250: 78.9
+                      close: 1486.0
+                      pct_chg: 1.23
+          description: ''
+        '404':
+          description: No response body
+  /api/rsi/signals/:
+    get:
+      operationId: api_rsi_signals_retrieve
+      description: RSI 信号扫描
+      summary: RSI 信号扫描
+      parameters:
+      - in: query
+        name: date
+        schema:
+          type: string
+        description: 目标日期（默认最新）
+      - in: query
+        name: rsi_above_50
+        schema:
+          type: boolean
+        description: 仅返回 RSI14 >= 50
+      - in: query
+        name: sector_code
+        schema:
+          type: string
+        description: 板块代码筛选
+      - in: query
+        name: signal_type
+        schema:
+          type: string
+        description: 信号类型（如 golden_cross）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RsiSignalsResponse'
+              examples:
+                示例:
+                  value:
+                    date: '20260424'
+                    count: 15
+                    signals:
+                    - code: sh.600519
+                      name: 贵州茅台
+                      sector_name: 白酒
+                      rsi6: 55.2
+                      rsi14: 62.1
+                      signal: golden_cross
+                      close: 1486.0
+                      pct_chg: 1.23
+          description: ''
+        '404':
+          description: No response body
+  /api/rsi/stock/{code}/history/:
+    get:
+      operationId: api_rsi_stock_history_retrieve
+      description: 个股 RSI 历史
+      summary: 个股 RSI 历史
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 返回条数（默认 100）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RsiStockHistoryResponse'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    history:
+                    - date: '20260424'
+                      rsi6: 55.2
+                      rsi14: 62.1
+          description: ''
+  /api/sectors/:
+    get:
+      operationId: api_sectors_retrieve
+      description: 板块列表
+      summary: 板块列表
+      parameters:
+      - in: query
+        name: sector_type
+        schema:
+          type: string
+        description: 板块类型筛选
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectorListResponse'
+              examples:
+                示例:
+                  value:
+                    sectors:
+                    - sector_code: BK0477
+                      sector_name: 白酒
+                      sector_type: industry
+          description: ''
+  /api/sectors/{sector_code}/stocks/:
+    get:
+      operationId: api_sectors_stocks_retrieve
+      description: 板块成分股
+      summary: 板块成分股
+      parameters:
+      - in: path
+        name: sector_code
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SectorStocksResponse'
+              examples:
+                示例:
+                  value:
+                    sector_code: BK0477
+                    count: 20
+                    stocks:
+                    - code: sh.600519
+                      name: 贵州茅台
+          description: ''
+  /api/stats/overview/:
+    get:
+      operationId: api_stats_overview_retrieve
+      description: 总览统计
+      summary: 总览统计
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsOverview'
+              examples:
+                示例:
+                  value:
+                    stock_count: 5484
+                    quote_count: 15800000
+                    latest_trade_date: '20260424'
+                    rps_latest_date: '20260424'
+                    rsi_latest_date: '20260424'
+                    ma_latest_date: '20260424'
+          description: ''
+  /api/stocks/:
+    get:
+      operationId: api_stocks_retrieve
+      description: 股票列表
+      summary: 股票列表
+      parameters:
+      - in: query
+        name: code
+        schema:
+          type: string
+        description: 按代码模糊筛选
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: 返回条数（默认 100）
+      - in: query
+        name: name
+        schema:
+          type: string
+        description: 按名称模糊筛选
+      - in: query
+        name: skip
+        schema:
+          type: integer
+        description: 跳过条数（默认 0）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockListResponse'
+              examples:
+                示例:
+                  value:
+                    stocks:
+                    - code: sh.600519
+                      name: 贵州茅台
+                    - code: sz.000858
+                      name: 五粮液
+                    total: 5484
+          description: ''
+  /api/stocks/{code}/:
+    get:
+      operationId: api_stocks_retrieve_2
+      description: 股票详情
+      summary: 股票详情
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stock'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    name: 贵州茅台
+          description: ''
+        '404':
+          description: No response body
+  /api/stocks/{code}/history/:
+    get:
+      operationId: api_stocks_history_retrieve
+      description: 股票历史行情
+      summary: 股票历史行情
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: end_date
+        schema:
+          type: string
+        description: 结束日期（YYYYMMDD 或 YYYY-MM-DD）
+        required: true
+      - in: query
+        name: start_date
+        schema:
+          type: string
+        description: 起始日期（YYYYMMDD 或 YYYY-MM-DD）
+        required: true
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockHistory'
+              examples:
+                示例:
+                  value:
+                    code: sh.600519
+                    history:
+                    - date: '20260401'
+                      close: 1486.0
+                    - date: '20260402'
+                      close: 1471.5
+          description: ''
+        '400':
+          description: No response body
+        '404':
+          description: No response body
+  /api/stocks/search/:
+    get:
+      operationId: api_stocks_search_retrieve
+      description: 搜索股票
+      summary: 搜索股票
+      parameters:
+      - in: query
+        name: keyword
+        schema:
+          type: string
+        description: 按代码或名称搜索（最多 20 条）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockSearchResponse'
+              examples:
+                示例:
+                  value:
+                    stocks:
+                    - code: sh.600519
+                      name: 贵州茅台
+                    - code: sz.000858
+                      name: 五粮液
+          description: ''
+  /api/sync/daily-quotes/:
+    post:
+      operationId: api_sync_daily_quotes_create
+      description: 触发日线数据同步
+      summary: 触发日线数据同步
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncTrigger'
+              examples:
+                示例:
+                  value:
+                    status: started
+                    command: sync_daily_quotes
+          description: ''
+  /api/sync/pipeline/:
+    post:
+      operationId: api_sync_pipeline_create
+      description: 触发完整流水线（同步+计算）
+      summary: 触发完整流水线（同步+计算）
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncTrigger'
+              examples:
+                示例:
+                  value:
+                    status: started
+                    command: run_pipeline
+          description: ''
+  /api/sync/sectors/:
+    post:
+      operationId: api_sync_sectors_create
+      description: 触发板块数据同步
+      summary: 触发板块数据同步
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncTrigger'
+              examples:
+                示例:
+                  value:
+                    status: started
+                    command: sync_sectors
+          description: ''
+  /api/sync/stock-list/:
+    post:
+      operationId: api_sync_stock_list_create
+      description: 触发股票列表同步
+      summary: 触发股票列表同步
+      tags:
+      - api
+      security:
+      - cookieAuth: []
+      - basicAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncTrigger'
+              examples:
+                示例:
+                  value:
+                    status: started
+                    command: sync_stock_list
+          description: ''
+components:
+  schemas:
+    FinancialDataResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        count:
+          type: integer
+        data:
+          type: array
+          items: {}
+      required:
+      - count
+      - data
+    FinancialSyncResponse:
+      type: object
+      properties:
+        status:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - status
+    PullbackResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        count:
+          type: integer
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/PullbackResult'
+      required:
+      - count
+      - date
+      - stocks
+    PullbackResult:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        sector_name:
+          type: string
+        rps_value:
+          type: number
+          format: double
+          nullable: true
+        rsi_value:
+          type: number
+          format: double
+          nullable: true
+        ma_type:
+          type: string
+        ma_value:
+          type: number
+          format: double
+          nullable: true
+        close:
+          type: number
+          format: double
+          nullable: true
+        pct_chg:
+          type: number
+          format: double
+          nullable: true
+        pct_chg_5d:
+          type: number
+          format: double
+          nullable: true
+        pct_chg_10d:
+          type: number
+          format: double
+          nullable: true
+        volume_ratio:
+          type: number
+          format: double
+          nullable: true
+        is_pullback:
+          type: boolean
+      required:
+      - code
+      - is_pullback
+      - ma_type
+      - name
+      - sector_name
+    RpsHistoryPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        rps10:
+          type: number
+          format: double
+          nullable: true
+        rps20:
+          type: number
+          format: double
+          nullable: true
+        rps50:
+          type: number
+          format: double
+          nullable: true
+        rps120:
+          type: number
+          format: double
+          nullable: true
+        rps250:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - date
+    RpsStockHistoryResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/RpsHistoryPoint'
+      required:
+      - code
+      - history
+    RsiHistoryPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        rsi6:
+          type: number
+          format: double
+          nullable: true
+        rsi14:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - date
+    RsiSignal:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        sector_name:
+          type: string
+        rsi6:
+          type: number
+          format: double
+          nullable: true
+        rsi14:
+          type: number
+          format: double
+          nullable: true
+        signal:
+          type: string
+        close:
+          type: number
+          format: double
+          nullable: true
+        pct_chg:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - code
+      - name
+      - sector_name
+      - signal
+    RsiSignalsResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        count:
+          type: integer
+        signals:
+          type: array
+          items:
+            $ref: '#/components/schemas/RsiSignal'
+      required:
+      - count
+      - date
+      - signals
+    RsiStockHistoryResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/RsiHistoryPoint'
+      required:
+      - code
+      - history
+    SectorList:
+      type: object
+      properties:
+        sector_code:
+          type: string
+          maxLength: 20
+        sector_name:
+          type: string
+          maxLength: 30
+        sector_type:
+          type: string
+          nullable: true
+          maxLength: 20
+      required:
+      - sector_code
+      - sector_name
+    SectorListResponse:
+      type: object
+      properties:
+        sectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/SectorList'
+      required:
+      - sectors
+    SectorStocksResponse:
+      type: object
+      properties:
+        sector_code:
+          type: string
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stock'
+        count:
+          type: integer
+      required:
+      - count
+      - sector_code
+      - stocks
+    StatsOverview:
+      type: object
+      properties:
+        stock_count:
+          type: integer
+        quote_count:
+          type: integer
+        latest_trade_date:
+          type: string
+          nullable: true
+        rps_latest_date:
+          type: string
+          nullable: true
+        rsi_latest_date:
+          type: string
+          nullable: true
+        ma_latest_date:
+          type: string
+          nullable: true
+      required:
+      - latest_trade_date
+      - ma_latest_date
+      - quote_count
+      - rps_latest_date
+      - rsi_latest_date
+      - stock_count
+    Stock:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 10
+        name:
+          type: string
+          nullable: true
+          maxLength: 20
+      required:
+      - code
+    StockHistory:
+      type: object
+      properties:
+        code:
+          type: string
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/StockHistoryPoint'
+      required:
+      - code
+      - history
+    StockHistoryPoint:
+      type: object
+      properties:
+        date:
+          type: string
+        close:
+          type: number
+          format: double
+      required:
+      - close
+      - date
+    StockListResponse:
+      type: object
+      properties:
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stock'
+        total:
+          type: integer
+      required:
+      - stocks
+      - total
+    StockSearchResponse:
+      type: object
+      properties:
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Stock'
+      required:
+      - stocks
+    StrongStock:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        sector_name:
+          type: string
+        rps10:
+          type: number
+          format: double
+          nullable: true
+        rps20:
+          type: number
+          format: double
+          nullable: true
+        rps50:
+          type: number
+          format: double
+          nullable: true
+        rps120:
+          type: number
+          format: double
+          nullable: true
+        rps250:
+          type: number
+          format: double
+          nullable: true
+        close:
+          type: number
+          format: double
+          nullable: true
+        pct_chg:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - code
+      - name
+      - sector_name
+    StrongStocksResponse:
+      type: object
+      properties:
+        date:
+          type: string
+        count:
+          type: integer
+        stocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StrongStock'
+      required:
+      - count
+      - date
+      - stocks
+    SyncTrigger:
+      type: object
+      properties:
+        status:
+          type: string
+        command:
+          type: string
+      required:
+      - command
+      - status
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

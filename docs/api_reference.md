@@ -1,5 +1,7 @@
 # A股选股工具 API 接口文档
 
+基于 CANSLIM 策略的 A 股选股系统，提供行情数据同步、技术指标计算（RPS/RSI/MA）、强势回调筛选、财务数据查询等接口。
+
 基础路径: `/api/`
 
 ---
@@ -7,7 +9,8 @@
 ## 目录
 
 - [股票行情](#股票行情)
-- [技术指标](#技术指标)
+- [RPS 指标](#RPS-指标)
+- [RSI 指标](#RSI-指标)
 - [板块](#板块)
 - [选股扫描](#选股扫描)
 - [数据同步](#数据同步)
@@ -18,7 +21,7 @@
 
 ## 股票行情
 
-### 获取股票列表
+### 股票列表
 
 ```
 GET /api/stocks/
@@ -26,35 +29,35 @@ GET /api/stocks/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| code | string | 否 | 按代码模糊筛选 |
-| name | string | 否 | 按名称模糊筛选 |
-| skip | int | 否 | 跳过条数，默认 0 |
-| limit | int | 否 | 返回条数，默认 100 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | query | string | 否 | 按代码模糊筛选 |
+| limit | query | integer | 否 | 返回条数（默认 100） |
+| name | query | string | 否 | 按名称模糊筛选 |
+| skip | query | integer | 否 | 跳过条数（默认 0） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "stocks": [
-    {"code": "sh.600519", "name": "贵州茅台"}
+    {
+      "code": "sh.600519",
+      "name": "贵州茅台"
+    },
+    {
+      "code": "sz.000858",
+      "name": "五粮液"
+    }
   ],
   "total": 5484
 }
 ```
 
-### 获取股票详情
-
-```
-GET /api/stocks/{code}/
-```
-
-**响应:**
-
-```json
-{"code": "sh.600519", "name": "贵州茅台"}
-```
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| stocks | object[] |  |  |
+| total | integer |  |  |
 
 ### 搜索股票
 
@@ -64,21 +67,58 @@ GET /api/stocks/search/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| keyword | string | 否 | 按代码或名称搜索，返回前 20 条 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| keyword | query | string | 否 | 按代码或名称搜索（最多 20 条） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "stocks": [
-    {"code": "sh.600519", "name": "贵州茅台"}
+    {
+      "code": "sh.600519",
+      "name": "贵州茅台"
+    },
+    {
+      "code": "sz.000858",
+      "name": "五粮液"
+    }
   ]
 }
 ```
 
-### 获取价格历史
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| stocks | object[] |  |  |
+
+### 股票详情
+
+```
+GET /api/stocks/{code}/
+```
+
+**参数:**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+
+**响应** (`200`):
+
+```json
+{
+  "code": "sh.600519",
+  "name": "贵州茅台"
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string |  |  |
+| name | string | 可空 |  |
+
+### 股票历史行情
 
 ```
 GET /api/stocks/{code}/history/
@@ -86,26 +126,74 @@ GET /api/stocks/{code}/history/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| start_date | string | 是 | 起始日期，格式 `YYYYMMDD` 或 `YYYY-MM-DD` |
-| end_date | string | 是 | 结束日期 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| end_date | query | string | **是** | 结束日期（YYYYMMDD 或 YYYY-MM-DD） |
+| start_date | query | string | **是** | 起始日期（YYYYMMDD 或 YYYY-MM-DD） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "code": "sh.600519",
   "history": [
-    {"date": "20250102", "close": 1486.0},
-    {"date": "20250103", "close": 1471.5}
+    {
+      "date": "20260401",
+      "close": 1486.0
+    },
+    {
+      "date": "20260402",
+      "close": 1471.5
+    }
   ]
 }
 ```
 
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string |  |  |
+| history | object[] |  |  |
+
 ---
 
-## 技术指标
+## RPS 指标
+
+### 个股 RPS 历史
+
+```
+GET /api/rps/stock/{code}/history/
+```
+
+**参数:**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| limit | query | integer | 否 | 返回条数（默认 100） |
+
+**响应** (`200`):
+
+```json
+{
+  "code": "sh.600519",
+  "history": [
+    {
+      "date": "20260424",
+      "rps10": 95.2,
+      "rps20": 88.1,
+      "rps50": 92.3,
+      "rps120": 85.7,
+      "rps250": 78.9
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string |  |  |
+| history | object[] |  |  |
 
 ### RPS 强势股筛选
 
@@ -115,21 +203,21 @@ GET /api/rps/strong-stocks/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| date | string | 否 | 目标日期，默认取最新数据日 |
-| rps10 | float | 否 | RPS10 最低阈值 |
-| rps20 | float | 否 | RPS20 最低阈值 |
-| rps50 | float | 否 | RPS50 最低阈值 |
-| rps120 | float | 否 | RPS120 最低阈值 |
-| rps250 | float | 否 | RPS250 最低阈值 |
-| sector_code | string | 否 | 按板块筛选 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| date | query | string | 否 | 目标日期（默认最新） |
+| rps10 | query | number | 否 | RPS10 阈值（大于等于） |
+| rps120 | query | number | 否 | RPS120 阈值（大于等于） |
+| rps20 | query | number | 否 | RPS20 阈值（大于等于） |
+| rps250 | query | number | 否 | RPS250 阈值（大于等于） |
+| rps50 | query | number | 否 | RPS50 阈值（大于等于） |
+| sector_code | query | string | 否 | 板块代码筛选 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
-  "date": "20250411",
+  "date": "20260424",
   "count": 42,
   "stocks": [
     {
@@ -148,28 +236,15 @@ GET /api/rps/strong-stocks/
 }
 ```
 
-### 个股 RPS 历史
-
-```
-GET /api/rps/stock/{code}/history/
-```
-
-**参数:**
-
-| 参数 | 类型 | 必填 | 说明 |
+| 字段 | 类型 | 可空 | 说明 |
 |------|------|------|------|
-| limit | int | 否 | 返回条数，默认 100 |
+| date | string |  |  |
+| count | integer |  |  |
+| stocks | object[] |  |  |
 
-**响应:**
+---
 
-```json
-{
-  "code": "sh.600519",
-  "history": [
-    {"date": "20250411", "rps10": 95.2, "rps20": 88.1, "rps50": 92.3, "rps120": 85.7, "rps250": 78.9}
-  ]
-}
-```
+## RSI 指标
 
 ### RSI 信号扫描
 
@@ -179,18 +254,18 @@ GET /api/rsi/signals/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| date | string | 否 | 目标日期 |
-| signal_type | string | 否 | 信号类型: `golden_cross` 等 |
-| rsi_above_50 | string | 否 | `true` 只返回 RSI14 >= 50 |
-| sector_code | string | 否 | 按板块筛选 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| date | query | string | 否 | 目标日期（默认最新） |
+| rsi_above_50 | query | boolean | 否 | 仅返回 RSI14 >= 50 |
+| sector_code | query | string | 否 | 板块代码筛选 |
+| signal_type | query | string | 否 | 信号类型（如 golden_cross） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
-  "date": "20250411",
+  "date": "20260424",
   "count": 15,
   "signals": [
     {
@@ -207,6 +282,12 @@ GET /api/rsi/signals/
 }
 ```
 
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| date | string |  |  |
+| count | integer |  |  |
+| signals | object[] |  |  |
+
 ### 个股 RSI 历史
 
 ```
@@ -215,20 +296,30 @@ GET /api/rsi/stock/{code}/history/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| limit | int | 否 | 返回条数，默认 100 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| limit | query | integer | 否 | 返回条数（默认 100） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "code": "sh.600519",
   "history": [
-    {"date": "20250411", "rsi6": 55.2, "rsi14": 62.1}
+    {
+      "date": "20260424",
+      "rsi6": 55.2,
+      "rsi14": 62.1
+    }
   ]
 }
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string |  |  |
+| history | object[] |  |  |
 
 ---
 
@@ -242,19 +333,27 @@ GET /api/sectors/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| sector_type | string | 否 | 板块类型筛选 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| sector_type | query | string | 否 | 板块类型筛选 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "sectors": [
-    {"sector_code": "BK0477", "sector_name": "白酒", "sector_type": "industry"}
+    {
+      "sector_code": "BK0477",
+      "sector_name": "白酒",
+      "sector_type": "industry"
+    }
   ]
 }
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| sectors | object[] |  |  |
 
 ### 板块成分股
 
@@ -262,47 +361,64 @@ GET /api/sectors/
 GET /api/sectors/{sector_code}/stocks/
 ```
 
-**响应:**
+**参数:**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| sector_code | path | string | **是** |  |
+
+**响应** (`200`):
 
 ```json
 {
   "sector_code": "BK0477",
   "count": 20,
   "stocks": [
-    {"code": "sh.600519", "name": "贵州茅台"}
+    {
+      "code": "sh.600519",
+      "name": "贵州茅台"
+    }
   ]
 }
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| sector_code | string |  |  |
+| stocks | object[] |  |  |
+| count | integer |  |  |
 
 ---
 
 ## 选股扫描
 
-### 强势回调选股
+### 强势回调选股扫描
 
 ```
 GET /api/pullback/scan/
 ```
 
+多级筛选：RPS 高位 → RSI 回调区间 → 站上均线 → 量缩 → 板块过滤
+
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| date | string | 否 | 目标日期 |
-| rps_period | int | 否 | RPS 周期，默认 10 |
-| rps_threshold | float | 否 | RPS 最低值，默认 85 |
-| rsi_period | int | 否 | RSI 周期，默认 6 |
-| rsi_min | float | 否 | RSI 下限，默认 30 |
-| rsi_max | float | 否 | RSI 上限，默认 50 |
-| ma_period | string | 否 | MA 类型，默认 `ma10` |
-| sector_code | string | 否 | 按板块筛选 |
-| search | string | 否 | 搜索模式（按代码/名称），跳过筛选管道 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| date | query | string | 否 | 目标日期（默认最新） |
+| ma_period | query | string | 否 | 均线字段（默认 ma10） |
+| rps_period | query | integer | 否 | RPS 周期（默认 10） |
+| rps_threshold | query | number | 否 | RPS 阈值（默认 85） |
+| rsi_max | query | number | 否 | RSI 上限（默认 50） |
+| rsi_min | query | number | 否 | RSI 下限（默认 30） |
+| rsi_period | query | integer | 否 | RSI 周期（默认 6） |
+| search | query | string | 否 | 按代码/名称搜索个股 |
+| sector_code | query | string | 否 | 板块代码筛选 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
-  "date": "20250411",
+  "date": "20260424",
   "count": 8,
   "stocks": [
     {
@@ -324,21 +440,15 @@ GET /api/pullback/scan/
 }
 ```
 
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| date | string |  |  |
+| count | integer |  |  |
+| stocks | object[] |  |  |
+
 ---
 
 ## 数据同步
-
-### 触发股票列表同步
-
-```
-POST /api/sync/stock-list/
-```
-
-**响应:**
-
-```json
-{"status": "started", "command": "sync_stock_list"}
-```
 
 ### 触发日线数据同步
 
@@ -346,11 +456,39 @@ POST /api/sync/stock-list/
 POST /api/sync/daily-quotes/
 ```
 
-**响应:**
+**响应** (`200`):
 
 ```json
-{"status": "started", "command": "sync_daily_quotes"}
+{
+  "status": "started",
+  "command": "sync_daily_quotes"
+}
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| status | string |  |  |
+| command | string |  |  |
+
+### 触发完整流水线（同步+计算）
+
+```
+POST /api/sync/pipeline/
+```
+
+**响应** (`200`):
+
+```json
+{
+  "status": "started",
+  "command": "run_pipeline"
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| status | string |  |  |
+| command | string |  |  |
 
 ### 触发板块数据同步
 
@@ -358,11 +496,39 @@ POST /api/sync/daily-quotes/
 POST /api/sync/sectors/
 ```
 
-**响应:**
+**响应** (`200`):
 
 ```json
-{"status": "started", "command": "sync_sectors"}
+{
+  "status": "started",
+  "command": "sync_sectors"
+}
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| status | string |  |  |
+| command | string |  |  |
+
+### 触发股票列表同步
+
+```
+POST /api/sync/stock-list/
+```
+
+**响应** (`200`):
+
+```json
+{
+  "status": "started",
+  "command": "sync_stock_list"
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| status | string |  |  |
+| command | string |  |  |
 
 ---
 
@@ -374,88 +540,33 @@ POST /api/sync/sectors/
 GET /api/stats/overview/
 ```
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "stock_count": 5484,
   "quote_count": 15800000,
-  "latest_trade_date": "20250411",
-  "rps_latest_date": "20250411",
-  "rsi_latest_date": "20250411",
-  "ma_latest_date": "20250411"
+  "latest_trade_date": "20260424",
+  "rps_latest_date": "20260424",
+  "rsi_latest_date": "20260424",
+  "ma_latest_date": "20260424"
 }
 ```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| stock_count | integer |  |  |
+| quote_count | integer |  |  |
+| latest_trade_date | string | 可空 |  |
+| rps_latest_date | string | 可空 |  |
+| rsi_latest_date | string | 可空 |  |
+| ma_latest_date | string | 可空 |  |
 
 ---
 
 ## 财务数据
 
-> 财务数据采用按需获取 + DB 缓存模式。GET 默认查 DB 缓存返回，传 `?refresh=1` 从 akshare 重新拉取并更新 DB。POST sync 接口用于全量同步。
-
----
-
-### 获取利润表
-
-```
-GET /api/financial/income-statement/{code}/
-```
-
-**参数:**
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制从 akshare 重新拉取 |
-
-**响应:**
-
-```json
-{
-  "code": "sh.600519",
-  "count": 100,
-  "data": [
-    {
-      "id": 1,
-      "code": "sh.600519",
-      "report_date": "2025-09-30",
-      "report_type": "Q3",
-      "total_revenue": 130903889634.88,
-      "revenue": 128453707655.86,
-      "total_cogs": 41426154052.85,
-      "cogs": 11183972073.77,
-      "gross_profit": 117269735582.09,
-      "operating_profit": 89489694566.48,
-      "total_profit": 89403444454.68,
-      "net_income": 66898804746.17,
-      "net_income_parent": 64626746712.18,
-      "eps": 51.53,
-      "diluted_eps": 51.53
-    }
-  ]
-}
-```
-
-**字段说明:**
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| report_date | date | 报告期截止日（如 2025-09-30），非发布日期 |
-| report_type | string | 报告类型: `Q1` / `Q2` / `Q3` / `annual` |
-| total_revenue | decimal | 营业总收入 |
-| revenue | decimal | 营业收入 |
-| total_cogs | decimal | 营业总成本 |
-| cogs | decimal | 营业成本 |
-| gross_profit | decimal | 毛利润（revenue - cogs 计算） |
-| operating_profit | decimal | 营业利润 |
-| total_profit | decimal | 利润总额 |
-| net_income | decimal | 净利润 |
-| net_income_parent | decimal | 归母净利润 |
-| eps | decimal | 基本每股收益 |
-| diluted_eps | decimal | 稀释每股收益 |
-
----
-
-### 获取资产负债表
+### 查询资产负债表
 
 ```
 GET /api/financial/balance-sheet/{code}/
@@ -463,11 +574,12 @@ GET /api/financial/balance-sheet/{code}/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
@@ -475,7 +587,6 @@ GET /api/financial/balance-sheet/{code}/
   "count": 100,
   "data": [
     {
-      "id": 1,
       "code": "sh.600519",
       "report_date": "2025-09-30",
       "report_type": "Q3",
@@ -497,27 +608,13 @@ GET /api/financial/balance-sheet/{code}/
 }
 ```
 
-**字段说明:**
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| total_assets | decimal | 总资产 |
-| total_current_assets | decimal | 流动资产合计 |
-| total_non_current_assets | decimal | 非流动资产合计 |
-| total_liabilities | decimal | 总负债 |
-| total_current_liabilities | decimal | 流动负债合计 |
-| total_non_current_liabilities | decimal | 非流动负债合计 |
-| total_equity | decimal | 所有者权益合计 |
-| equity_parent | decimal | 归母所有者权益 |
-| cash | decimal | 货币资金 |
-| accounts_receivable | decimal | 应收账款 |
-| inventory | decimal | 存货 |
-| short_term_debt | decimal | 短期借款 |
-| long_term_debt | decimal | 长期借款 |
-
----
-
-### 获取现金流量表
+### 查询现金流量表
 
 ```
 GET /api/financial/cashflow-statement/{code}/
@@ -525,11 +622,12 @@ GET /api/financial/cashflow-statement/{code}/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
@@ -537,7 +635,6 @@ GET /api/financial/cashflow-statement/{code}/
   "count": 96,
   "data": [
     {
-      "id": 1,
       "code": "sh.600519",
       "report_date": "2025-09-30",
       "report_type": "Q3",
@@ -551,144 +648,103 @@ GET /api/financial/cashflow-statement/{code}/
 }
 ```
 
-**字段说明:**
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| ocf | decimal | 经营活动现金流净额 |
-| icf | decimal | 投资活动现金流净额 |
-| fcf | decimal | 筹资活动现金流净额 |
-| net_change_cash | decimal | 现金及现金等价物净增加额 |
-| capex | decimal | 资本性支出（购建固定资产、无形资产支付的现金） |
-
----
-
-### 获取股本结构
-
-```
-GET /api/financial/share-structure/{code}/
-```
-
-**参数:**
-
-| 参数 | 类型 | 必填 | 说明 |
+| 字段 | 类型 | 可空 | 说明 |
 |------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
 
-**响应:**
-
-```json
-{
-  "code": "sh.600519",
-  "count": 34,
-  "data": [
-    {
-      "id": 1,
-      "code": "sh.600519",
-      "trade_date": "2025-06-30",
-      "total_share": 1256197860,
-      "float_share": 1256197860
-    }
-  ]
-}
-```
-
-**字段说明:**
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| trade_date | date | 变更日期 |
-| total_share | bigint | 总股本（股） |
-| float_share | bigint | 流通股本（股） |
-
----
-
-### 获取分红数据
+### 查询分红数据
 
 ```
 GET /api/financial/dividend/{code}/
 ```
 
+查询分红
+
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
   "code": "sh.600519",
   "count": 37,
   "data": [
-    {"id": 1, "code": "sh.600519", "ex_date": "2024-07-05", "div_type": "cash", "div_amount": 30.87},
-    {"id": 2, "code": "sh.600519", "ex_date": "2002-07-25", "div_type": "convert", "div_amount": 1.0},
-    {"id": 3, "code": "sh.600519", "ex_date": "2003-07-14", "div_type": "stock", "div_amount": 1.0}
-  ]
-}
-```
-
-**字段说明:**
-
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| ex_date | date | 除权除息日 |
-| div_type | string | 类型: `cash`（现金分红）/ `stock`（送股）/ `convert`（转增） |
-| div_amount | decimal | 每股金额: 现金为每 10 股派息金额，送股/转增为每 10 股比例 |
-
-> 同一除权日可能有多条记录（如同时派息+送股），按 `div_type` 区分。
-
----
-
-### 获取个股新闻
-
-```
-GET /api/financial/stock-news/{code}/
-```
-
-**参数:**
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
-
-**响应:**
-
-```json
-{
-  "code": "sh.600519",
-  "count": 10,
-  "data": [
     {
-      "id": 1,
-      "title": "贵州茅台：截至3月底累计回购股份79.42万股",
-      "content": "贵州茅台公告称...",
-      "source": "南方财经网",
-      "url": "http://finance.eastmoney.com/a/202604023693557141.html",
-      "pub_date": "2026-04-02 18:15:47",
-      "related_codes": "sh.600519"
+      "code": "sh.600519",
+      "ex_date": "2024-07-05",
+      "div_type": "cash",
+      "div_amount": 30.87
+    },
+    {
+      "code": "sh.600519",
+      "ex_date": "2002-07-25",
+      "div_type": "convert",
+      "div_amount": 1.0
     }
   ]
 }
 ```
 
-**字段说明:**
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| title | string | 新闻标题 |
-| content | text | 新闻正文 |
-| source | string | 来源（东方财富） |
-| url | string | 原文链接 |
-| pub_date | datetime | 发布时间 |
-| related_codes | string | 关联股票代码，多个用逗号分隔 |
+### 查询利润表
 
-> 数据源: 东方财富（`ak.stock_news_em`）。默认返回最近 50 条。
+```
+GET /api/financial/income-statement/{code}/
+```
 
----
+**参数:**
 
-### 获取宏观新闻
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
+
+**响应** (`200`):
+
+```json
+{
+  "code": "sh.600519",
+  "count": 100,
+  "data": [
+    {
+      "code": "sh.600519",
+      "report_date": "2025-09-30",
+      "report_type": "Q3",
+      "total_revenue": 130903889634.88,
+      "revenue": 128453707655.86,
+      "total_cogs": 41426154052.85,
+      "cogs": 11183972073.77,
+      "gross_profit": 117269735582.09,
+      "operating_profit": 89489694566.48,
+      "total_profit": 89403444454.68,
+      "net_income": 66898804746.17,
+      "net_income_parent": 64626746712.18,
+      "eps": 51.53,
+      "diluted_eps": 51.53
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
+
+### 查询宏观新闻
 
 ```
 GET /api/financial/macro-news/
@@ -696,11 +752,11 @@ GET /api/financial/macro-news/
 
 **参数:**
 
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| refresh | string | 否 | 传 `1` 强制刷新 |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
 
-**响应:**
+**响应** (`200`):
 
 ```json
 {
@@ -719,75 +775,120 @@ GET /api/financial/macro-news/
 }
 ```
 
-**字段说明:**
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| title | string | 新闻标题 |
-| content | text | 新闻正文 |
-| source | string | 来源（CCTV 新闻联播） |
-| url | string | 原文链接（CCTV 暂无直接链接） |
-| pub_date | datetime | 发布时间 |
-| category | string | 分类，取值见下表 |
+### 查询股本结构
 
-**category 取值:**
+```
+GET /api/financial/share-structure/{code}/
+```
 
-| 值 | 说明 | 关键词示例 |
-|----|------|-----------|
-| `monetary_policy` | 货币政策 | 央行、利率、降准、降息、LPR、MLF |
-| `economic_data` | 经济数据 | GDP、CPI、PPI、PMI、进出口、消费 |
-| `market_dynamic` | 市场动态 | 股市、A股、港股、美股、债券、北向 |
-| `industry_policy` | 行业政策 | 新能源、芯片、AI、碳中和、地产 |
-| `""` (空) | 未分类 | 无法匹配以上关键词的新闻 |
+**参数:**
 
-> 数据源: CCTV 新闻联播（`ak.news_cctv`），按天获取。默认返回最近 50 条。
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
 
----
+**响应** (`200`):
 
-### 同步财务数据
+```json
+{
+  "code": "sh.600519",
+  "count": 34,
+  "data": [
+    {
+      "code": "sh.600519",
+      "trade_date": "2025-06-30",
+      "total_share": 1256197860,
+      "float_share": 1256197860
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
+
+### 查询个股新闻
+
+```
+GET /api/financial/stock-news/{code}/
+```
+
+**参数:**
+
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| code | path | string | **是** |  |
+| refresh | query | string | 否 | 传 1 强制从 akshare 重新拉取 |
+
+**响应** (`200`):
+
+```json
+{
+  "code": "sh.600519",
+  "count": 10,
+  "data": [
+    {
+      "id": 1,
+      "title": "贵州茅台：截至3月底累计回购股份79.42万股",
+      "content": "贵州茅台公告称...",
+      "source": "南方财经网",
+      "url": "http://finance.eastmoney.com/a/xxx.html",
+      "pub_date": "2026-04-02 18:15:47",
+      "related_codes": "sh.600519"
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| code | string | 可空 |  |
+| count | integer |  |  |
+| data | object[] |  |  |
+
+### 按股票同步财务数据
 
 ```
 POST /api/financial/sync/{data_type}/
 ```
 
-强制从 akshare 全量拉取并写入 DB。
+data_type 可选: income-statement, balance-sheet, cashflow-statement, share-structure, dividend, stock-news, macro-news
 
-**data_type 取值:**
+**参数:**
 
-| 值 | 说明 |
-|----|------|
-| `income-statement` | 利润表 |
-| `balance-sheet` | 资产负债表 |
-| `cashflow-statement` | 现金流量表 |
-| `share-structure` | 股本结构 |
-| `dividend` | 分红 |
-| `stock-news` | 个股新闻 |
-| `macro-news` | 宏观新闻（无需 code） |
+| 参数 | 位置 | 类型 | 必填 | 说明 |
+|------|------|------|------|------|
+| data_type | path | string | **是** |  |
 
-**请求体（macro-news 外必传）:**
+**请求体** (`application/json`):
 
-```json
-{"code": "sh.600519"}
-```
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| code | string | 股票代码（macro-news 可不传） |
 
-**响应:**
+**响应** (`200`):
 
 ```json
-{"status": "ok", "count": 100}
+{
+  "status": "ok",
+  "count": 100
+}
 ```
 
-**示例:**
-
-```bash
-# 同步利润表
-curl -X POST http://localhost:8000/api/financial/sync/income-statement/ \
-  -H 'Content-Type: application/json' \
-  -d '{"code": "sh.600519"}'
-
-# 同步宏观新闻（无需 code）
-curl -X POST http://localhost:8000/api/financial/sync/macro-news/ \
-  -H 'Content-Type: application/json'
-```
+| 字段 | 类型 | 可空 | 说明 |
+|------|------|------|------|
+| status | string |  |  |
+| count | integer |  |  |
 
 ---
 
@@ -797,21 +898,8 @@ curl -X POST http://localhost:8000/api/financial/sync/macro-news/ \
 
 统一使用 `sh.600519`（沪市）或 `sz.000858`（深市）格式。
 
-### 缓存策略
+### 在线文档
 
-- 财务数据（利润表/资产负债表/现金流量表/股本结构/分红）: 首次 GET 从 akshare 拉取写入 DB，后续走 DB 缓存，传 `?refresh=1` 强制更新
-- 个股新闻/宏观新闻: 同上，每次拉取最新数据
-
-### 从已有数据可计算的指标
-
-以下指标无需 API 单独提供，可从现有数据计算：
-
-| 指标 | 计算方式 |
-|------|---------|
-| 总市值 | `close × total_share` |
-| 毛利率 | `gross_profit / revenue` |
-| 净利率 | `net_income / total_revenue` |
-| ROE | `net_income_parent / equity_parent` |
-| ROA | `net_income / total_assets` |
-| 资产负债率 | `total_liabilities / total_assets` |
-| 流动比率 | `total_current_assets / total_current_liabilities` |
+- Swagger UI: `/api/docs/`
+- ReDoc: `/api/redoc/`
+- OpenAPI Schema: `/api/schema/`

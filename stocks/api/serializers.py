@@ -23,7 +23,16 @@ class DailyQuoteSerializer(serializers.ModelSerializer):
 
 class StockHistoryPointSerializer(serializers.Serializer):
     date = serializers.CharField()
+    open = serializers.FloatField(required=False, allow_null=True)
+    high = serializers.FloatField(required=False, allow_null=True)
+    low = serializers.FloatField(required=False, allow_null=True)
     close = serializers.FloatField()
+    volume = serializers.FloatField(required=False, allow_null=True)
+    amount = serializers.FloatField(required=False, allow_null=True)
+    pct_chg = serializers.FloatField(required=False, allow_null=True)
+    turn = serializers.FloatField(required=False, allow_null=True)
+    pe_ttm = serializers.FloatField(required=False, allow_null=True)
+    pb_mrq = serializers.FloatField(required=False, allow_null=True)
 
 
 class StockHistorySerializer(serializers.Serializer):

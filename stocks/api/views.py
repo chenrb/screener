@@ -7,7 +7,7 @@ from django.db.models import Q, Avg, Max, Count
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
 
 from stocks.models import (
@@ -43,6 +43,10 @@ logger = logging.getLogger("screener.sync")
         OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
     ],
     responses={200: StockListResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "stocks": [{"code": "sh.600519", "name": "贵州茅台"}, {"code": "sz.000858", "name": "五粮液"}],
+        "total": 5484,
+    })],
 )
 @api_view(['GET'])
 def stock_list(request):
@@ -65,6 +69,7 @@ def stock_list(request):
 @extend_schema(
     summary="股票详情",
     responses={200: StockSerializer, 404: None},
+    examples=[OpenApiExample("示例", value={"code": "sh.600519", "name": "贵州茅台"})],
 )
 @api_view(['GET'])
 def stock_detail(request, code):
@@ -83,6 +88,17 @@ def stock_detail(request, code):
         OpenApiParameter("end_date", OpenApiTypes.STR, required=True, description="结束日期（YYYYMMDD 或 YYYY-MM-DD）"),
     ],
     responses={200: StockHistorySerializer, 400: None, 404: None},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519",
+        "history": [
+            {"date": "20260401", "open": 1480.0, "high": 1492.5, "low": 1478.0, "close": 1486.0,
+             "volume": 3250000.0, "amount": 4832.5, "pct_chg": 0.41, "turn": 0.26,
+             "pe_ttm": 23.5, "pb_mrq": 8.2},
+            {"date": "20260402", "open": 1485.0, "high": 1490.0, "low": 1468.0, "close": 1471.5,
+             "volume": 2980000.0, "amount": 4386.0, "pct_chg": -0.98, "turn": 0.24,
+             "pe_ttm": 23.3, "pb_mrq": 8.1},
+        ],
+    })],
 )
 @api_view(['GET'])
 def stock_history(request, code):
@@ -103,7 +119,19 @@ def stock_history(request, code):
         return Response({'detail': '无历史数据'}, status=status.HTTP_404_NOT_FOUND)
 
     history = [
-        {'date': q.trade_date.strftime('%Y%m%d'), 'close': float(q.close) if q.close else None}
+        {
+            'date': q.trade_date.strftime('%Y%m%d'),
+            'open': float(q.open) if q.open else None,
+            'high': float(q.high) if q.high else None,
+            'low': float(q.low) if q.low else None,
+            'close': float(q.close) if q.close else None,
+            'volume': float(q.volume) if q.volume else None,
+            'amount': float(q.amount) if q.amount else None,
+            'pct_chg': float(q.pct_chg) if q.pct_chg else None,
+            'turn': float(q.turn) if q.turn else None,
+            'pe_ttm': float(q.pe_ttm) if q.pe_ttm else None,
+            'pb_mrq': float(q.pb_mrq) if q.pb_mrq else None,
+        }
         for q in quotes
     ]
     return Response({'code': code, 'history': history})
@@ -115,6 +143,9 @@ def stock_history(request, code):
         OpenApiParameter("keyword", OpenApiTypes.STR, description="按代码或名称搜索（最多 20 条）"),
     ],
     responses={200: StockSearchResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "stocks": [{"code": "sh.600519", "name": "贵州茅台"}, {"code": "sz.000858", "name": "五粮液"}],
+    })],
 )
 @api_view(['GET'])
 def stock_search(request):
@@ -142,6 +173,12 @@ def stock_search(request):
         OpenApiParameter("rps250", OpenApiTypes.FLOAT, description="RPS250 阈值（大于等于）"),
     ],
     responses={200: StrongStocksResponseSerializer, 404: None},
+    examples=[OpenApiExample("示例", value={
+        "date": "20260424", "count": 42,
+        "stocks": [{"code": "sh.600519", "name": "贵州茅台", "sector_name": "白酒",
+                     "rps10": 95.2, "rps20": 88.1, "rps50": 92.3, "rps120": 85.7, "rps250": 78.9,
+                     "close": 1486.0, "pct_chg": 1.23}],
+    })],
 )
 @api_view(['GET'])
 def rps_strong_stocks(request):
@@ -203,6 +240,10 @@ def rps_strong_stocks(request):
         OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
     ],
     responses={200: RpsStockHistoryResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519",
+        "history": [{"date": "20260424", "rps10": 95.2, "rps20": 88.1, "rps50": 92.3, "rps120": 85.7, "rps250": 78.9}],
+    })],
 )
 @api_view(['GET'])
 def rps_stock_history(request, code):
@@ -234,6 +275,12 @@ def rps_stock_history(request, code):
         OpenApiParameter("sector_code", OpenApiTypes.STR, description="板块代码筛选"),
     ],
     responses={200: RsiSignalsResponseSerializer, 404: None},
+    examples=[OpenApiExample("示例", value={
+        "date": "20260424", "count": 15,
+        "signals": [{"code": "sh.600519", "name": "贵州茅台", "sector_name": "白酒",
+                      "rsi6": 55.2, "rsi14": 62.1, "signal": "golden_cross",
+                      "close": 1486.0, "pct_chg": 1.23}],
+    })],
 )
 @api_view(['GET'])
 def rsi_signals(request):
@@ -306,6 +353,10 @@ def rsi_signals(request):
         OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
     ],
     responses={200: RsiStockHistoryResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519",
+        "history": [{"date": "20260424", "rsi6": 55.2, "rsi14": 62.1}],
+    })],
 )
 @api_view(['GET'])
 def rsi_stock_history(request, code):
@@ -331,6 +382,9 @@ def rsi_stock_history(request, code):
         OpenApiParameter("sector_type", OpenApiTypes.STR, description="板块类型筛选"),
     ],
     responses={200: SectorListResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "sectors": [{"sector_code": "BK0477", "sector_name": "白酒", "sector_type": "industry"}],
+    })],
 )
 @api_view(['GET'])
 def sector_list(request):
@@ -345,6 +399,10 @@ def sector_list(request):
 @extend_schema(
     summary="板块成分股",
     responses={200: SectorStocksResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "sector_code": "BK0477", "count": 20,
+        "stocks": [{"code": "sh.600519", "name": "贵州茅台"}],
+    })],
 )
 @api_view(['GET'])
 def sector_stocks(request, sector_code):
@@ -376,6 +434,13 @@ def sector_stocks(request, sector_code):
         OpenApiParameter("search", OpenApiTypes.STR, description="按代码/名称搜索个股"),
     ],
     responses={200: PullbackResponseSerializer, 404: None},
+    examples=[OpenApiExample("示例", value={
+        "date": "20260424", "count": 8,
+        "stocks": [{"code": "sz.000858", "name": "五粮液", "sector_name": "白酒",
+                     "rps_value": 90.5, "rsi_value": 38.2, "ma_type": "ma10", "ma_value": 145.6,
+                     "close": 146.2, "pct_chg": -0.52, "pct_chg_5d": 2.31, "pct_chg_10d": -1.15,
+                     "volume_ratio": 0.72, "is_pullback": True}],
+    })],
 )
 @api_view(['GET'])
 def pullback_scan(request):
@@ -473,7 +538,9 @@ def pullback_scan(request):
 
 @extend_schema(
     summary="触发股票列表同步",
+    request=None,
     responses={200: SyncTriggerSerializer},
+    examples=[OpenApiExample("示例", value={"status": "started", "command": "sync_stock_list"})],
 )
 @api_view(['POST'])
 def sync_stock_list_trigger(request):
@@ -484,7 +551,9 @@ def sync_stock_list_trigger(request):
 
 @extend_schema(
     summary="触发日线数据同步",
+    request=None,
     responses={200: SyncTriggerSerializer},
+    examples=[OpenApiExample("示例", value={"status": "started", "command": "sync_daily_quotes"})],
 )
 @api_view(['POST'])
 def sync_daily_quotes_trigger(request):
@@ -495,7 +564,9 @@ def sync_daily_quotes_trigger(request):
 
 @extend_schema(
     summary="触发板块数据同步",
+    request=None,
     responses={200: SyncTriggerSerializer},
+    examples=[OpenApiExample("示例", value={"status": "started", "command": "sync_sectors"})],
 )
 @api_view(['POST'])
 def sync_sectors_trigger(request):
@@ -506,7 +577,9 @@ def sync_sectors_trigger(request):
 
 @extend_schema(
     summary="触发完整流水线（同步+计算）",
+    request=None,
     responses={200: SyncTriggerSerializer},
+    examples=[OpenApiExample("示例", value={"status": "started", "command": "run_pipeline"})],
 )
 @api_view(['POST'])
 def sync_pipeline_trigger(request):
@@ -520,6 +593,11 @@ def sync_pipeline_trigger(request):
 @extend_schema(
     summary="总览统计",
     responses={200: StatsOverviewSerializer},
+    examples=[OpenApiExample("示例", value={
+        "stock_count": 5484, "quote_count": 15800000,
+        "latest_trade_date": "20260424", "rps_latest_date": "20260424",
+        "rsi_latest_date": "20260424", "ma_latest_date": "20260424",
+    })],
 )
 @api_view(['GET'])
 def stats_overview(request):
@@ -724,6 +802,15 @@ def _run_async_command(command_name):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 100,
+        "data": [{"code": "sh.600519", "report_date": "2025-09-30", "report_type": "Q3",
+                  "total_revenue": 130903889634.88, "revenue": 128453707655.86,
+                  "total_cogs": 41426154052.85, "cogs": 11183972073.77,
+                  "gross_profit": 117269735582.09, "operating_profit": 89489694566.48,
+                  "total_profit": 89403444454.68, "net_income": 66898804746.17,
+                  "net_income_parent": 64626746712.18, "eps": 51.53, "diluted_eps": 51.53}],
+    })],
 )
 @api_view(['GET'])
 def financial_income_statement(request, code):
@@ -740,6 +827,16 @@ def financial_income_statement(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 100,
+        "data": [{"code": "sh.600519", "report_date": "2025-09-30", "report_type": "Q3",
+                  "total_assets": 304738184929.86, "total_current_assets": 256587161700.86,
+                  "total_non_current_assets": 48151023229.0, "total_liabilities": 39033160057.01,
+                  "total_current_liabilities": 38763379268.53, "total_non_current_liabilities": 269780788.48,
+                  "total_equity": 265705024872.85, "equity_parent": 257069964386.23,
+                  "cash": 51753057846.45, "accounts_receivable": 25617037.29,
+                  "inventory": 43759634446.08, "short_term_debt": None, "long_term_debt": None}],
+    })],
 )
 @api_view(['GET'])
 def financial_balance_sheet(request, code):
@@ -756,6 +853,12 @@ def financial_balance_sheet(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 96,
+        "data": [{"code": "sh.600519", "report_date": "2025-09-30", "report_type": "Q3",
+                  "ocf": 38196802155.27, "icf": -5423368095.74, "fcf": -43243803506.28,
+                  "net_change_cash": -10467626915.55, "capex": 2794491843.78}],
+    })],
 )
 @api_view(['GET'])
 def financial_cashflow_statement(request, code):
@@ -772,6 +875,11 @@ def financial_cashflow_statement(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 34,
+        "data": [{"code": "sh.600519", "trade_date": "2025-06-30",
+                  "total_share": 1256197860, "float_share": 1256197860}],
+    })],
 )
 @api_view(['GET'])
 def financial_share_structure(request, code):
@@ -788,6 +896,13 @@ def financial_share_structure(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 37,
+        "data": [
+            {"code": "sh.600519", "ex_date": "2024-07-05", "div_type": "cash", "div_amount": 30.87},
+            {"code": "sh.600519", "ex_date": "2002-07-25", "div_type": "convert", "div_amount": 1.0},
+        ],
+    })],
 )
 @api_view(['GET'])
 def financial_dividend(request, code):
@@ -804,6 +919,13 @@ def financial_dividend(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "code": "sh.600519", "count": 10,
+        "data": [{"id": 1, "title": "贵州茅台：截至3月底累计回购股份79.42万股",
+                  "content": "贵州茅台公告称...", "source": "南方财经网",
+                  "url": "http://finance.eastmoney.com/a/xxx.html",
+                  "pub_date": "2026-04-02 18:15:47", "related_codes": "sh.600519"}],
+    })],
 )
 @api_view(['GET'])
 def financial_stock_news(request, code):
@@ -820,6 +942,12 @@ def financial_stock_news(request, code):
         OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
     ],
     responses={200: FinancialDataResponseSerializer},
+    examples=[OpenApiExample("示例", value={
+        "count": 13,
+        "data": [{"id": 1, "title": "一季度铁路投资稳步增长 客运量创新高",
+                  "content": "据国家统计局...", "source": "CCTV",
+                  "url": "", "pub_date": "2026-04-12", "category": "economic_data"}],
+    })],
 )
 @api_view(['GET'])
 def financial_macro_news(request):
@@ -835,6 +963,7 @@ def financial_macro_news(request):
     description="data_type 可选: income-statement, balance-sheet, cashflow-statement, share-structure, dividend, stock-news, macro-news",
     request={"application/json": {"type": "object", "properties": {"code": {"type": "string", "description": "股票代码（macro-news 可不传）"}}}},
     responses={200: FinancialSyncResponseSerializer, 400: None},
+    examples=[OpenApiExample("示例", value={"status": "ok", "count": 100})],
 )
 @api_view(['POST'])
 def financial_sync(request, data_type):
