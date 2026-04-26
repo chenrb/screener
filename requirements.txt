@@ -7,3 +7,4 @@ numpy==2.4.4
 PyYAML==6.0.3
 gunicorn==25.3.0
 drf-spectacular==0.28.0
+akshare==1.18.57
