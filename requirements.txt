@@ -6,3 +6,4 @@ pandas==3.0.2
 numpy==2.4.4
 PyYAML==6.0.3
 gunicorn==25.3.0
+drf-spectacular==0.28.0

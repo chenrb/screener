@@ -7,6 +7,8 @@ from django.db.models import Q, Avg, Max, Count
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.types import OpenApiTypes
 
 from stocks.models import (
     StockList, DailyQuote, StockSyncStatus, SectorList,
@@ -21,6 +23,10 @@ from stocks.api.serializers import (
     ShareStructureSerializer, IncomeStatementSerializer, BalanceSheetSerializer,
     CashflowStatementSerializer, DividendSerializer, StockNewsSerializer,
     MacroNewsSerializer,
+    StockListResponseSerializer, StockSearchResponseSerializer,
+    RpsStockHistoryResponseSerializer, RsiStockHistoryResponseSerializer,
+    SectorListResponseSerializer, SectorStocksResponseSerializer,
+    FinancialDataResponseSerializer, FinancialSyncResponseSerializer,
 )
 
 logger = logging.getLogger("screener.sync")
@@ -28,6 +34,16 @@ logger = logging.getLogger("screener.sync")
 
 # ─── Stock endpoints ────────────────────────────────────────────────
 
+@extend_schema(
+    summary="股票列表",
+    parameters=[
+        OpenApiParameter("code", OpenApiTypes.STR, description="按代码模糊筛选"),
+        OpenApiParameter("name", OpenApiTypes.STR, description="按名称模糊筛选"),
+        OpenApiParameter("skip", OpenApiTypes.INT, description="跳过条数（默认 0）"),
+        OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
+    ],
+    responses={200: StockListResponseSerializer},
+)
 @api_view(['GET'])
 def stock_list(request):
     """股票列表"""
@@ -46,6 +62,10 @@ def stock_list(request):
     return Response({'stocks': StockSerializer(stocks, many=True).data, 'total': total})
 
 
+@extend_schema(
+    summary="股票详情",
+    responses={200: StockSerializer, 404: None},
+)
 @api_view(['GET'])
 def stock_detail(request, code):
     """股票详情"""
@@ -56,6 +76,14 @@ def stock_detail(request, code):
     return Response(StockSerializer(stock).data)
 
 
+@extend_schema(
+    summary="股票历史行情",
+    parameters=[
+        OpenApiParameter("start_date", OpenApiTypes.STR, required=True, description="起始日期（YYYYMMDD 或 YYYY-MM-DD）"),
+        OpenApiParameter("end_date", OpenApiTypes.STR, required=True, description="结束日期（YYYYMMDD 或 YYYY-MM-DD）"),
+    ],
+    responses={200: StockHistorySerializer, 400: None, 404: None},
+)
 @api_view(['GET'])
 def stock_history(request, code):
     """股票历史行情"""
@@ -81,6 +109,13 @@ def stock_history(request, code):
     return Response({'code': code, 'history': history})
 
 
+@extend_schema(
+    summary="搜索股票",
+    parameters=[
+        OpenApiParameter("keyword", OpenApiTypes.STR, description="按代码或名称搜索（最多 20 条）"),
+    ],
+    responses={200: StockSearchResponseSerializer},
+)
 @api_view(['GET'])
 def stock_search(request):
     """搜索股票"""
@@ -95,6 +130,19 @@ def stock_search(request):
 
 # ─── RPS endpoints ──────────────────────────────────────────────────
 
+@extend_schema(
+    summary="RPS 强势股筛选",
+    parameters=[
+        OpenApiParameter("date", OpenApiTypes.STR, description="目标日期（默认最新）"),
+        OpenApiParameter("sector_code", OpenApiTypes.STR, description="板块代码筛选"),
+        OpenApiParameter("rps10", OpenApiTypes.FLOAT, description="RPS10 阈值（大于等于）"),
+        OpenApiParameter("rps20", OpenApiTypes.FLOAT, description="RPS20 阈值（大于等于）"),
+        OpenApiParameter("rps50", OpenApiTypes.FLOAT, description="RPS50 阈值（大于等于）"),
+        OpenApiParameter("rps120", OpenApiTypes.FLOAT, description="RPS120 阈值（大于等于）"),
+        OpenApiParameter("rps250", OpenApiTypes.FLOAT, description="RPS250 阈值（大于等于）"),
+    ],
+    responses={200: StrongStocksResponseSerializer, 404: None},
+)
 @api_view(['GET'])
 def rps_strong_stocks(request):
     """RPS 强势股筛选"""
@@ -149,6 +197,13 @@ def rps_strong_stocks(request):
     })
 
 
+@extend_schema(
+    summary="个股 RPS 历史",
+    parameters=[
+        OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
+    ],
+    responses={200: RpsStockHistoryResponseSerializer},
+)
 @api_view(['GET'])
 def rps_stock_history(request, code):
     """个股 RPS 历史"""
@@ -170,6 +225,16 @@ def rps_stock_history(request, code):
 
 # ─── RSI endpoints ──────────────────────────────────────────────────
 
+@extend_schema(
+    summary="RSI 信号扫描",
+    parameters=[
+        OpenApiParameter("date", OpenApiTypes.STR, description="目标日期（默认最新）"),
+        OpenApiParameter("signal_type", OpenApiTypes.STR, description="信号类型（如 golden_cross）"),
+        OpenApiParameter("rsi_above_50", OpenApiTypes.BOOL, description="仅返回 RSI14 >= 50"),
+        OpenApiParameter("sector_code", OpenApiTypes.STR, description="板块代码筛选"),
+    ],
+    responses={200: RsiSignalsResponseSerializer, 404: None},
+)
 @api_view(['GET'])
 def rsi_signals(request):
     """RSI 信号扫描"""
@@ -235,6 +300,13 @@ def rsi_signals(request):
     })
 
 
+@extend_schema(
+    summary="个股 RSI 历史",
+    parameters=[
+        OpenApiParameter("limit", OpenApiTypes.INT, description="返回条数（默认 100）"),
+    ],
+    responses={200: RsiStockHistoryResponseSerializer},
+)
 @api_view(['GET'])
 def rsi_stock_history(request, code):
     """个股 RSI 历史"""
@@ -253,6 +325,13 @@ def rsi_stock_history(request, code):
 
 # ─── Sector endpoints ───────────────────────────────────────────────
 
+@extend_schema(
+    summary="板块列表",
+    parameters=[
+        OpenApiParameter("sector_type", OpenApiTypes.STR, description="板块类型筛选"),
+    ],
+    responses={200: SectorListResponseSerializer},
+)
 @api_view(['GET'])
 def sector_list(request):
     """板块列表"""
@@ -263,6 +342,10 @@ def sector_list(request):
     return Response({'sectors': SectorListSerializer(qs, many=True).data})
 
 
+@extend_schema(
+    summary="板块成分股",
+    responses={200: SectorStocksResponseSerializer},
+)
 @api_view(['GET'])
 def sector_stocks(request, sector_code):
     """板块成分股"""
@@ -278,6 +361,22 @@ def sector_stocks(request, sector_code):
 
 # ─── Pullback endpoint ──────────────────────────────────────────────
 
+@extend_schema(
+    summary="强势回调选股扫描",
+    description="多级筛选：RPS 高位 → RSI 回调区间 → 站上均线 → 量缩 → 板块过滤",
+    parameters=[
+        OpenApiParameter("rps_period", OpenApiTypes.INT, description="RPS 周期（默认 10）"),
+        OpenApiParameter("rps_threshold", OpenApiTypes.FLOAT, description="RPS 阈值（默认 85）"),
+        OpenApiParameter("rsi_period", OpenApiTypes.INT, description="RSI 周期（默认 6）"),
+        OpenApiParameter("rsi_min", OpenApiTypes.FLOAT, description="RSI 下限（默认 30）"),
+        OpenApiParameter("rsi_max", OpenApiTypes.FLOAT, description="RSI 上限（默认 50）"),
+        OpenApiParameter("ma_period", OpenApiTypes.STR, description="均线字段（默认 ma10）"),
+        OpenApiParameter("sector_code", OpenApiTypes.STR, description="板块代码筛选"),
+        OpenApiParameter("date", OpenApiTypes.STR, description="目标日期（默认最新）"),
+        OpenApiParameter("search", OpenApiTypes.STR, description="按代码/名称搜索个股"),
+    ],
+    responses={200: PullbackResponseSerializer, 404: None},
+)
 @api_view(['GET'])
 def pullback_scan(request):
     """强势回调选股扫描"""
@@ -372,6 +471,10 @@ def pullback_scan(request):
 
 # ─── Sync endpoints ─────────────────────────────────────────────────
 
+@extend_schema(
+    summary="触发股票列表同步",
+    responses={200: SyncTriggerSerializer},
+)
 @api_view(['POST'])
 def sync_stock_list_trigger(request):
     """触发股票列表同步"""
@@ -379,6 +482,10 @@ def sync_stock_list_trigger(request):
     return Response({'status': 'started', 'command': 'sync_stock_list'})
 
 
+@extend_schema(
+    summary="触发日线数据同步",
+    responses={200: SyncTriggerSerializer},
+)
 @api_view(['POST'])
 def sync_daily_quotes_trigger(request):
     """触发日线数据同步"""
@@ -386,6 +493,10 @@ def sync_daily_quotes_trigger(request):
     return Response({'status': 'started', 'command': 'sync_daily_quotes'})
 
 
+@extend_schema(
+    summary="触发板块数据同步",
+    responses={200: SyncTriggerSerializer},
+)
 @api_view(['POST'])
 def sync_sectors_trigger(request):
     """触发板块数据同步"""
@@ -393,6 +504,10 @@ def sync_sectors_trigger(request):
     return Response({'status': 'started', 'command': 'sync_sectors'})
 
 
+@extend_schema(
+    summary="触发完整流水线（同步+计算）",
+    responses={200: SyncTriggerSerializer},
+)
 @api_view(['POST'])
 def sync_pipeline_trigger(request):
     """触发完整流水线（同步+计算）"""
@@ -402,6 +517,10 @@ def sync_pipeline_trigger(request):
 
 # ─── Stats endpoint ─────────────────────────────────────────────────
 
+@extend_schema(
+    summary="总览统计",
+    responses={200: StatsOverviewSerializer},
+)
 @api_view(['GET'])
 def stats_overview(request):
     """总览统计"""
@@ -599,6 +718,13 @@ def _run_async_command(command_name):
 
 # ─── Financial Data endpoints ─────────────────────────────────────────
 
+@extend_schema(
+    summary="查询利润表",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_income_statement(request, code):
     """查询利润表"""
@@ -608,6 +734,13 @@ def financial_income_statement(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询资产负债表",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_balance_sheet(request, code):
     """查询资产负债表"""
@@ -617,6 +750,13 @@ def financial_balance_sheet(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询现金流量表",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_cashflow_statement(request, code):
     """查询现金流量表"""
@@ -626,6 +766,13 @@ def financial_cashflow_statement(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询股本结构",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_share_structure(request, code):
     """查询股本结构"""
@@ -635,6 +782,13 @@ def financial_share_structure(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询分红数据",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_dividend(request, code):
     """查询分红"""
@@ -644,6 +798,13 @@ def financial_dividend(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询个股新闻",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_stock_news(request, code):
     """查询个股新闻"""
@@ -653,6 +814,13 @@ def financial_stock_news(request, code):
     return Response({'code': code, 'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="查询宏观新闻",
+    parameters=[
+        OpenApiParameter("refresh", OpenApiTypes.STR, description="传 1 强制从 akshare 重新拉取"),
+    ],
+    responses={200: FinancialDataResponseSerializer},
+)
 @api_view(['GET'])
 def financial_macro_news(request):
     """查询宏观新闻"""
@@ -662,6 +830,12 @@ def financial_macro_news(request):
     return Response({'count': len(rows), 'data': rows})
 
 
+@extend_schema(
+    summary="按股票同步财务数据",
+    description="data_type 可选: income-statement, balance-sheet, cashflow-statement, share-structure, dividend, stock-news, macro-news",
+    request={"application/json": {"type": "object", "properties": {"code": {"type": "string", "description": "股票代码（macro-news 可不传）"}}}},
+    responses={200: FinancialSyncResponseSerializer, 400: None},
+)
 @api_view(['POST'])
 def financial_sync(request, data_type):
     """按股票同步财务数据"""

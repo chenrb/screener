@@ -183,3 +183,60 @@ class MacroNewsSerializer(serializers.ModelSerializer):
     class Meta:
         model = MacroNews
         fields = ['id', 'title', 'content', 'source', 'url', 'pub_date', 'category']
+
+
+# ─── Response Wrappers ───────────────────────────────────────────────
+
+class StockListResponseSerializer(serializers.Serializer):
+    stocks = StockSerializer(many=True)
+    total = serializers.IntegerField()
+
+
+class StockSearchResponseSerializer(serializers.Serializer):
+    stocks = StockSerializer(many=True)
+
+
+class RpsHistoryPointSerializer(serializers.Serializer):
+    date = serializers.CharField()
+    rps10 = serializers.FloatField(required=False, allow_null=True)
+    rps20 = serializers.FloatField(required=False, allow_null=True)
+    rps50 = serializers.FloatField(required=False, allow_null=True)
+    rps120 = serializers.FloatField(required=False, allow_null=True)
+    rps250 = serializers.FloatField(required=False, allow_null=True)
+
+
+class RpsStockHistoryResponseSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    history = RpsHistoryPointSerializer(many=True)
+
+
+class RsiHistoryPointSerializer(serializers.Serializer):
+    date = serializers.CharField()
+    rsi6 = serializers.FloatField(required=False, allow_null=True)
+    rsi14 = serializers.FloatField(required=False, allow_null=True)
+
+
+class RsiStockHistoryResponseSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    history = RsiHistoryPointSerializer(many=True)
+
+
+class SectorListResponseSerializer(serializers.Serializer):
+    sectors = SectorListSerializer(many=True)
+
+
+class SectorStocksResponseSerializer(serializers.Serializer):
+    sector_code = serializers.CharField()
+    stocks = StockSerializer(many=True)
+    count = serializers.IntegerField()
+
+
+class FinancialDataResponseSerializer(serializers.Serializer):
+    code = serializers.CharField(required=False)
+    count = serializers.IntegerField()
+    data = serializers.ListField()
+
+
+class FinancialSyncResponseSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    count = serializers.IntegerField()
